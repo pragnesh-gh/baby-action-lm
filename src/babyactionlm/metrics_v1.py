@@ -1,4 +1,4 @@
-"""Score predicted tool calls against the gold answers."""
+"""v1 metrics, frozen unchanged so ticket 03 can score old predictions under both versions."""
 
 from __future__ import annotations
 

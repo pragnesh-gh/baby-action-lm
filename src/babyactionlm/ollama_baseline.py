@@ -11,7 +11,7 @@ from typing import Any, Mapping
 from babyactionlm.config import load_yaml
 from babyactionlm.data import load_mobile_actions, select_eval_records
 from babyactionlm.formatting import extract_user_command
-from babyactionlm.metrics import per_tool_summary, score_predictions
+from babyactionlm.metrics_v1 import per_tool_summary, score_predictions
 from babyactionlm.reporting import write_per_tool_csv, write_summary_csv
 from babyactionlm.schema import ToolCall, from_dataset_function, parse_tool_call
 
