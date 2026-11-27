@@ -10,11 +10,17 @@ from pathlib import Path
 from typing import Any
 
 from babyactionlm.config import load_yaml
-from babyactionlm.data import load_mobile_actions, select_eval_records, split_train_dev_records
+from babyactionlm.data import (
+    MobileActionRecord,
+    gold_calls,
+    load_mobile_actions,
+    select_eval_records,
+    split_train_dev_records,
+)
 from babyactionlm.formatting import COMMAND_HEADER, format_example
 from babyactionlm.metrics_v1 import per_tool_summary, score_predictions
 from babyactionlm.reporting import write_per_tool_csv, write_summary_csv
-from babyactionlm.schema import from_dataset_function, parse_tool_call
+from babyactionlm.schema import parse_tool_call
 
 
 @dataclass(frozen=True)
@@ -92,10 +98,43 @@ def tokenize_prompt_for_generation(
     )
 
 
-def generate_text(model: Any, tokenizer: Any, prompt: str, max_new_tokens: int) -> tuple[str, PromptInputs]:
+def prediction_row(
+    record: MobileActionRecord,
+    text: str,
+    prompt_inputs: PromptInputs,
+    *,
+    n_generated: int,
+    max_new_tokens: int,
+) -> dict[str, Any]:
+    """Build the raw-predictions JSONL row for one eval record.
+
+    ``gold`` keeps only the first gold call, so v1 scoring and ``analysis.py`` see the same
+    data. ``gold_calls`` holds every gold call, for v2 scoring.
+    ``hit_cap`` marks outputs that used every allowed new token, so they may be cut off.
+    The count includes any end-of-sequence token, so a reply that ends exactly on the last
+    allowed token is also flagged.
+    """
+    calls = gold_calls(record)
+    return {
+        "id": record.id,
+        "command": record.messages[1]["content"],
+        "gold": calls[0].__dict__,
+        "gold_calls": [{"name": call.name, "arguments": call.arguments} for call in calls],
+        "prediction": parse_tool_call(text).__dict__,
+        "raw_text": text,
+        "prompt_tokens_total": prompt_inputs.prompt_tokens_total,
+        "prompt_tokens_kept": prompt_inputs.prompt_tokens_kept,
+        "command_visible": prompt_inputs.command_visible,
+        "n_generated_tokens": n_generated,
+        "hit_cap": n_generated >= max_new_tokens,
+    }
+
+
+def generate_text(model: Any, tokenizer: Any, prompt: str, max_new_tokens: int) -> tuple[str, PromptInputs, int]:
     """Generate the model's reply to a prompt using greedy decoding.
 
-    Returns the reply and the trimmed prompt the model actually saw.
+    Returns the reply, the trimmed prompt the model actually saw, and the number of new
+    tokens generated (including any end-of-sequence token).
     """
     import torch
 
@@ -117,14 +156,14 @@ def generate_text(model: Any, tokenizer: Any, prompt: str, max_new_tokens: int) 
             eos_token_id=tokenizer.eos_token_id,
         )
     generated = outputs[0][input_ids.shape[-1] :]
-    return tokenizer.decode(generated, skip_special_tokens=True).strip(), prompt_inputs
+    return tokenizer.decode(generated, skip_special_tokens=True).strip(), prompt_inputs, int(generated.shape[-1])
 
 
 def evaluate_from_config(config_path: str | Path) -> None:
     """Run the evaluation described by a config file and save the results.
 
-    ``command_cut_rate`` is the share of rows where the trim cut part of the command; these
-    rows are still scored.
+    v1 scoring sees only the first gold call of each row. ``command_cut_rate`` is the share of
+    rows where the trim cut part of the command; these rows are still scored.
     """
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -152,24 +191,12 @@ def evaluate_from_config(config_path: str | Path) -> None:
     raw_rows = []
     for record in records:
         example = format_example(record, target_format=target_format)
-        gold = from_dataset_function(record.messages[2]["tool_calls"][0]["function"])
         max_new_tokens = int(config.get("max_new_tokens", 64))
-        text, prompt_inputs = generate_text(model, tokenizer, example.prompt, max_new_tokens)
-        pred = parse_tool_call(text)
-        golds.append(gold)
-        preds.append(pred)
-        raw_rows.append(
-            {
-                "id": record.id,
-                "command": record.messages[1]["content"],
-                "gold": gold.__dict__,
-                "prediction": pred.__dict__,
-                "raw_text": text,
-                "prompt_tokens_total": prompt_inputs.prompt_tokens_total,
-                "prompt_tokens_kept": prompt_inputs.prompt_tokens_kept,
-                "command_visible": prompt_inputs.command_visible,
-            }
-        )
+        text, prompt_inputs, n_generated = generate_text(model, tokenizer, example.prompt, max_new_tokens)
+        row = prediction_row(record, text, prompt_inputs, n_generated=n_generated, max_new_tokens=max_new_tokens)
+        golds.append(gold_calls(record)[0])
+        preds.append(parse_tool_call(text))
+        raw_rows.append(row)
 
     timestamp = datetime.now().isoformat(timespec="seconds")
     summary = score_predictions(

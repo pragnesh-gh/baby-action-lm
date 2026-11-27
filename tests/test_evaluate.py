@@ -1,6 +1,7 @@
 import pytest
 
-from babyactionlm.evaluate import tokenize_prompt_for_generation
+from babyactionlm.data import MobileActionRecord
+from babyactionlm.evaluate import PromptInputs, prediction_row, tokenize_prompt_for_generation
 
 
 class WordTokenizer:
@@ -64,6 +65,47 @@ def test_prompt_that_loses_its_output_cue_raises():
 
     with pytest.raises(ValueError, match="output cue"):
         tokenize_prompt_for_generation(WordTokenizer(), prompt, model_max_length=5, max_new_tokens=4)
+
+
+TWO_CALL_RECORD = MobileActionRecord(
+    id="mobile-actions-000001",
+    split="eval",
+    tools=[],
+    messages=[
+        {"role": "developer", "content": "date line"},
+        {"role": "user", "content": "Turn on the flashlight and open wifi settings."},
+        {
+            "role": "assistant",
+            "tool_calls": [
+                {"function": {"name": "turn_on_flashlight", "arguments": {}}},
+                {"function": {"name": "open_wifi_settings", "arguments": {}}},
+            ],
+        },
+    ],
+)
+INPUTS = PromptInputs(input_ids=[1, 2], prompt_tokens_total=5, prompt_tokens_kept=2, command_visible=True)
+
+
+def test_prediction_row_keeps_every_gold_call_and_the_old_first_call_field():
+    row = prediction_row(TWO_CALL_RECORD, "tool=turn_on_flashlight", INPUTS, n_generated=7, max_new_tokens=64)
+
+    assert row["gold"]["name"] == "turn_on_flashlight"
+    assert row["gold_calls"] == [
+        {"name": "turn_on_flashlight", "arguments": {}},
+        {"name": "open_wifi_settings", "arguments": {}},
+    ]
+    assert row["prediction"]["name"] == "turn_on_flashlight"
+    assert row["raw_text"] == "tool=turn_on_flashlight"
+    assert row["command_visible"] is True
+    assert row["prompt_tokens_kept"] == 2
+    assert row["n_generated_tokens"] == 7
+    assert row["hit_cap"] is False
+
+
+def test_prediction_row_flags_outputs_that_used_every_new_token():
+    row = prediction_row(TWO_CALL_RECORD, "tool=turn_on", INPUTS, n_generated=64, max_new_tokens=64)
+
+    assert row["hit_cap"] is True
 
 
 def test_an_empty_eval_slice_still_writes_its_files(tmp_path, monkeypatch):

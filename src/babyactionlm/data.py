@@ -7,6 +7,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
+from babyactionlm.schema import ToolCall, from_dataset_function
+
 
 @dataclass(frozen=True)
 class MobileActionRecord:
@@ -68,6 +70,11 @@ def split_train_dev_records(
     dev = [record for record in train_records if record.id in dev_ids]
     train = [record for record in train_records if record.id not in dev_ids]
     return train, dev
+
+
+def gold_calls(record: MobileActionRecord) -> list[ToolCall]:
+    """Return every gold tool call of a record, in dataset order (rows can have 1-3)."""
+    return [from_dataset_function(call["function"]) for call in record.messages[2]["tool_calls"]]
 
 
 def gold_tool_name(record: MobileActionRecord) -> str:

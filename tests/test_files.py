@@ -1,6 +1,12 @@
 import pytest
 
-from babyactionlm.files import write_csv
+from babyactionlm.files import read_jsonl, write_csv
+
+
+def test_read_jsonl_skips_blank_lines(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    path.write_text('{"a": 1}\n\n{"b": "ü"}\n', encoding="utf-8")
+    assert read_jsonl(path) == [{"a": 1}, {"b": "ü"}]
 
 
 def test_write_csv_uses_given_columns_and_makes_the_folder(tmp_path):

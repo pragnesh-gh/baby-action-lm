@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Literal, Sequence
+from typing import Any, Callable, Literal, Sequence
 
 from babyactionlm.schema import ToolCall
 
@@ -325,6 +325,27 @@ def _confusion(results: Sequence[_RowResult]) -> dict[str, dict[str, int]]:
         bucket = "<none>" if name is None else name if name in REAL_TOOLS else "<invented>"
         confusion.setdefault(r.gold_names[0], Counter())[bucket] += 1
     return {gold: dict(counts) for gold, counts in confusion.items()}
+
+
+def tokenizer_ceiling_rows(
+    golds: Sequence[Sequence[ToolCall]],
+    targets: Sequence[str],
+    round_trip: Callable[[str], str],
+    parse: Callable[[str], Sequence[ToolCall]],
+    fmt: OutputFormat,
+) -> list[EvalRow]:
+    """Build the rows of an oracle that emits each gold target through a lossy tokenizer.
+
+    Each target goes through ``round_trip`` (the tokenizer's encode, then decode) and is
+    parsed like a model output. Scored like a real model, these rows give the tokenizer
+    ceiling: the best exact call a model can reach when it can only emit what the
+    tokenizer decodes.
+    """
+    texts = [round_trip(target) for target in targets]
+    return [
+        EvalRow(gold=list(calls), pred=list(parse(text)), raw=text, fmt=fmt)
+        for calls, text in zip(golds, texts, strict=True)
+    ]
 
 
 def score_rows(rows: Sequence[EvalRow]) -> dict[str, Any]:

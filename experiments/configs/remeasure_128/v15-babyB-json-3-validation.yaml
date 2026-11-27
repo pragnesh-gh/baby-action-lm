@@ -1,0 +1,12 @@
+# Ticket 03: re-measure an old 128-position model with left truncation (64 prompt + 64 new tokens).
+model_name: v15-babyB-json-3
+model_dir: outputs/models/v15/babyB-json-3
+target_format: json_v1
+eval_set: validation
+eval_source: dev
+dev_size: 0.1
+seed: 42
+max_new_tokens: 64
+raw_predictions_path: outputs/predictions/remeasure-128/v15-babyB-json-3-validation.jsonl
+summary_path: outputs/predictions/remeasure-128/v15-babyB-json-3-validation-v1-summary.csv
+per_tool_path: outputs/predictions/remeasure-128/v15-babyB-json-3-validation-v1-per-tool.csv

@@ -1,10 +1,17 @@
-"""Small file helpers shared by the scripts: write a CSV."""
+"""Small file helpers shared by the scripts: read JSONL, write a CSV."""
 
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 from typing import Any, Iterable, Literal, Mapping, Sequence
+
+
+def read_jsonl(path: str | Path) -> list[dict[str, Any]]:
+    """Read a UTF-8 JSONL file into a list of dicts. Blank lines are skipped."""
+    with open(path, encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
 
 
 def write_csv(
