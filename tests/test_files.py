@@ -1,0 +1,20 @@
+import pytest
+
+from babyactionlm.files import write_csv
+
+
+def test_write_csv_uses_given_columns_and_makes_the_folder(tmp_path):
+    path = tmp_path / "sub" / "out.csv"
+    write_csv(path, [{"b": 2, "a": 1, "extra": 9}, {"a": None}], columns=["a", "b"], extrasaction="ignore")
+    assert path.read_bytes() == b"a,b\r\n1,2\r\n,\r\n"
+
+
+def test_write_csv_refuses_a_key_that_is_not_a_column_by_default(tmp_path):
+    with pytest.raises(ValueError, match="extra"):
+        write_csv(tmp_path / "out.csv", [{"a": 1, "extra": 9}], columns=["a"])
+
+
+def test_write_csv_takes_columns_from_the_first_row(tmp_path):
+    path = tmp_path / "out.csv"
+    write_csv(path, iter([{"x": "ü", "y": 1.5}]))
+    assert path.read_text(encoding="utf-8") == "x,y\nü,1.5\n"

@@ -4,21 +4,60 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from babyactionlm.config import load_yaml
 from babyactionlm.data import load_mobile_actions, select_eval_records, split_train_dev_records
-from babyactionlm.formatting import format_example
+from babyactionlm.formatting import COMMAND_HEADER, format_example
 from babyactionlm.metrics import per_tool_summary, score_predictions
 from babyactionlm.reporting import write_per_tool_csv, write_summary_csv
 from babyactionlm.schema import from_dataset_function, parse_tool_call
 
 
-def prepare_generation_inputs(inputs: Mapping[str, Any]) -> dict[str, Any]:
-    """Drop token_type_ids so the inputs can be passed to generate."""
-    return {key: value for key, value in inputs.items() if key != "token_type_ids"}
+@dataclass(frozen=True)
+class PromptInputs:
+    """The prompt token ids the model sees, plus how much of the prompt survived trimming."""
+
+    input_ids: list[int]
+    prompt_tokens_total: int
+    prompt_tokens_kept: int
+    command_visible: bool
+
+
+@dataclass(frozen=True)
+class InputVisibility:
+    """Which key parts of a prompt survived into the decoded model input."""
+
+    cue_kept: bool
+    header_kept: bool
+    command_visible: bool
+
+
+def _normalize(text: str) -> str:
+    """Lowercase and drop whitespace: the v1 tokenizer lowercases and loses newlines."""
+    return "".join(text.lower().split())
+
+
+def input_visibility(tokenizer: Any, prompt: str, model_input: str) -> InputVisibility:
+    """Check which parts of the prompt survive in the decoded model input.
+
+    The prompt ends with "<COMMAND_HEADER> <command>" and then the output cue ("JSON:"/"TOOL:")
+    on its last line. The command counts as visible only if all of its text survives. It is
+    compared after a round trip through the tokenizer, because the v1 tokenizer drops
+    characters such as "+" and "@".
+    """
+    body, cue = prompt.strip().rsplit("\n", 1)
+    command = body.rsplit(COMMAND_HEADER, 1)[-1]
+    command_as_seen = tokenizer.decode(tokenizer(command, add_special_tokens=False)["input_ids"])
+    seen = _normalize(model_input)
+    return InputVisibility(
+        cue_kept=seen.endswith(_normalize(cue)),
+        header_kept=_normalize(COMMAND_HEADER) in seen,
+        command_visible=_normalize(command_as_seen) in seen,
+    )
 
 
 def tokenize_prompt_for_generation(
@@ -27,44 +66,66 @@ def tokenize_prompt_for_generation(
     *,
     model_max_length: int,
     max_new_tokens: int,
-) -> dict[str, Any]:
-    """Tokenize the prompt so it fits the model's window with room for generated tokens."""
-    prompt_length = max(1, model_max_length - max_new_tokens)
-    inputs = tokenizer(
-        prompt,
-        return_tensors="pt",
-        truncation=True,
-        max_length=prompt_length,
+) -> PromptInputs:
+    """Tokenize the prompt and keep its END so it fits the window with room for new tokens.
+
+    This matches ``train.build_causal_lm_features``: no special tokens, and the trim removes
+    tokens from the left, so the command and the output cue survive. A lost output cue means
+    that the trim is broken, so it raises ValueError. A partly cut command only means a long
+    command, so the row stays and ``command_visible`` is False.
+    """
+    prompt_budget = max(1, model_max_length - max_new_tokens)
+    prompt_ids = list(tokenizer(prompt, add_special_tokens=False)["input_ids"])
+    kept_ids = prompt_ids[-prompt_budget:]
+    model_input = tokenizer.decode(kept_ids, skip_special_tokens=True)
+    visibility = input_visibility(tokenizer, prompt, model_input)
+    if not visibility.cue_kept:
+        raise ValueError(
+            f"output cue missing from the end of the model input after trimming "
+            f"to {prompt_budget} tokens; model input was {model_input!r}"
+        )
+    return PromptInputs(
+        input_ids=kept_ids,
+        prompt_tokens_total=len(prompt_ids),
+        prompt_tokens_kept=len(kept_ids),
+        command_visible=visibility.command_visible,
     )
-    return prepare_generation_inputs(inputs)
 
 
-def generate_text(model: Any, tokenizer: Any, prompt: str, max_new_tokens: int) -> str:
-    """Generate the model's reply to a prompt using greedy decoding."""
+def generate_text(model: Any, tokenizer: Any, prompt: str, max_new_tokens: int) -> tuple[str, PromptInputs]:
+    """Generate the model's reply to a prompt using greedy decoding.
+
+    Returns the reply and the trimmed prompt the model actually saw.
+    """
     import torch
 
     model_max_length = int(getattr(model.config, "max_position_embeddings", 128))
-    inputs = tokenize_prompt_for_generation(
+    prompt_inputs = tokenize_prompt_for_generation(
         tokenizer,
         prompt,
         model_max_length=model_max_length,
         max_new_tokens=max_new_tokens,
     )
-    inputs = {key: value.to(model.device) for key, value in inputs.items()}
+    input_ids = torch.tensor([prompt_inputs.input_ids], device=model.device)
     with torch.no_grad():
         outputs = model.generate(
-            **inputs,
+            input_ids=input_ids,
+            attention_mask=torch.ones_like(input_ids),
             max_new_tokens=max_new_tokens,
             do_sample=False,
             pad_token_id=tokenizer.pad_token_id,
             eos_token_id=tokenizer.eos_token_id,
         )
-    generated = outputs[0][inputs["input_ids"].shape[-1] :]
-    return tokenizer.decode(generated, skip_special_tokens=True).strip()
+    generated = outputs[0][input_ids.shape[-1] :]
+    return tokenizer.decode(generated, skip_special_tokens=True).strip(), prompt_inputs
 
 
 def evaluate_from_config(config_path: str | Path) -> None:
-    """Run the evaluation described by a config file and save the results."""
+    """Run the evaluation described by a config file and save the results.
+
+    ``command_cut_rate`` is the share of rows where the trim cut part of the command; these
+    rows are still scored.
+    """
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     config = load_yaml(config_path)
@@ -92,7 +153,8 @@ def evaluate_from_config(config_path: str | Path) -> None:
     for record in records:
         example = format_example(record, target_format=target_format)
         gold = from_dataset_function(record.messages[2]["tool_calls"][0]["function"])
-        text = generate_text(model, tokenizer, example.prompt, int(config.get("max_new_tokens", 64)))
+        max_new_tokens = int(config.get("max_new_tokens", 64))
+        text, prompt_inputs = generate_text(model, tokenizer, example.prompt, max_new_tokens)
         pred = parse_tool_call(text)
         golds.append(gold)
         preds.append(pred)
@@ -103,6 +165,9 @@ def evaluate_from_config(config_path: str | Path) -> None:
                 "gold": gold.__dict__,
                 "prediction": pred.__dict__,
                 "raw_text": text,
+                "prompt_tokens_total": prompt_inputs.prompt_tokens_total,
+                "prompt_tokens_kept": prompt_inputs.prompt_tokens_kept,
+                "command_visible": prompt_inputs.command_visible,
             }
         )
 
@@ -115,6 +180,9 @@ def evaluate_from_config(config_path: str | Path) -> None:
         eval_set=str(config.get("eval_set", "eval")),
         timestamp=timestamp,
         config_path=str(config_path),
+    )
+    summary["command_cut_rate"] = (
+        sum(not row["command_visible"] for row in raw_rows) / len(raw_rows) if raw_rows else 0.0
     )
     raw_path = Path(config.get("raw_predictions_path", "outputs/predictions/eval_predictions.jsonl"))
     raw_path.parent.mkdir(parents=True, exist_ok=True)

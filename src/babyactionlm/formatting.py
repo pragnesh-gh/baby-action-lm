@@ -1,4 +1,8 @@
-"""Turn dataset records into prompts and target strings for the model."""
+"""Turn dataset records into prompts and target strings for the model.
+
+``COMMAND_HEADER`` comes before the user's command in every prompt. ``evaluate.py`` looks for it
+to find out if the trim of the prompt cut into the command.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +13,8 @@ from urllib.parse import quote
 
 from babyactionlm.data import MobileActionRecord
 from babyactionlm.schema import from_dataset_function
+
+COMMAND_HEADER = "Command:"
 
 
 @dataclass(frozen=True)
@@ -68,14 +74,14 @@ def format_target(record: MobileActionRecord, target_format: str = "json_v1") ->
 
 
 def format_prompt(record: MobileActionRecord, target_format: str = "json_v1") -> str:
-    """Build the model prompt listing the tools and the user's command."""
+    """Build the v1 prompt: task line, tool list, command, then the output label (JSON: or TOOL:)."""
     tools = "; ".join(tool_signature(tool) for tool in record.tools)
     output_label = "TOOL:" if target_format == "dsl_v1" else "JSON:"
     return "\n".join(
         [
             "Task: map the command to one mobile tool call.",
             f"Tools: {tools}",
-            f"Command: {extract_user_command(record)}",
+            f"{COMMAND_HEADER} {extract_user_command(record)}",
             output_label,
         ]
     )
