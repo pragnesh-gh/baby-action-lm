@@ -67,15 +67,15 @@ class EvalRow:
 
     `pred` holds what the format parser returns; an unparseable output is a ToolCall with a
     parse error (or an empty list). `tags` are subset labels from the data layer, such as
-    "relative_date"; score_rows adds "single" and "multi" itself. `hit_cap` is true when the
-    output used every allowed new token.
+    "relative_date"; score_rows adds "single" and "multi" itself. `no_eos` is true when the
+    output stops without an end-of-sequence token.
     """
 
     gold: Sequence[ToolCall]
     pred: Sequence[ToolCall]
     raw: str
     fmt: OutputFormat
-    hit_cap: bool = False
+    no_eos: bool = False
     tags: tuple[str, ...] = ()
     command_visible: bool | None = None
 
@@ -303,7 +303,7 @@ def _summarize(results: Sequence[_RowResult]) -> dict[str, Any]:
         **_argument_scores(matched),
         "exact_call_lenient": _rate(sum(r.exact_lenient for r in results), n),
         **{f"{key}_lenient": value for key, value in _argument_scores(matched_lenient).items()},
-        "cap_hit_rate": _rate(sum(row.hit_cap for row in rows), n),
+        "no_eos_rate": _rate(sum(row.no_eos for row in rows), n),
     }
     reported = [row.command_visible for row in rows if row.command_visible is not None]
     if reported:

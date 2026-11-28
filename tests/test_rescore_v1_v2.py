@@ -43,7 +43,7 @@ def test_cut_off_json_prediction_keeps_its_raw_text_but_does_not_parse():
 
     assert eval_row.fmt == "json"
     assert eval_row.raw.startswith('{"name": "send_email"')
-    assert eval_row.hit_cap is True
+    assert eval_row.no_eos is True  # v1 rows that used the whole cap never emitted EOS in time
     assert len(eval_row.pred) == 1
     assert not eval_row.pred[0].parsed
     assert eval_row.gold == [ToolCall(name="send_email", arguments={"to": "a@b.com", "subject": "Hi"})]

@@ -187,13 +187,14 @@ def test_lenient_argument_match(tool, key, gold_value, pred_value, lenient_ok):
     assert summary["arg_f1_micro_lenient"] == float(lenient_ok)
 
 
-def test_cap_hit_and_command_cut_rates():
+def test_no_eos_and_command_cut_rates():
     rows = [
-        EvalRow(gold=[MAP], pred=[MAP], raw="show_map()", fmt="function", hit_cap=True, command_visible=False),
+        EvalRow(gold=[MAP], pred=[MAP], raw="show_map()", fmt="function", no_eos=True, command_visible=False),
         EvalRow(gold=[MAP], pred=[MAP], raw="show_map()", fmt="function", command_visible=True),
     ]
     summary = score_rows(rows)["summary"]
-    assert summary["cap_hit_rate"] == 0.5
+    assert summary["no_eos_rate"] == 0.5
+    assert "cap_hit_rate" not in summary
     assert summary["command_cut_rate"] == 0.5
 
 

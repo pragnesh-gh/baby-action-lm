@@ -49,7 +49,8 @@ def eval_row_from_prediction(row: Mapping[str, Any], target_format: str) -> Eval
 
     The gold side is every call in the ``gold_calls`` field of the row. The old formats hold one
     call per output, so the prediction is one parsed call. An output that does not parse
-    stays in the list as a call with a parse error. ``hit_cap`` is copied from the row.
+    stays in the list as a call with a parse error. A row with ``hit_cap`` used all new tokens
+    and did not emit EOS, so it counts as ``no_eos``.
     """
     raw = str(row["raw_text"])
     return EvalRow(
@@ -57,7 +58,7 @@ def eval_row_from_prediction(row: Mapping[str, Any], target_format: str) -> Eval
         pred=[parse_tool_call(raw)],
         raw=raw,
         fmt=TARGET_TO_OUTPUT_FORMAT[target_format],
-        hit_cap=bool(row.get("hit_cap", False)),
+        no_eos=bool(row.get("hit_cap", False)),
         command_visible=row.get("command_visible"),
     )
 
