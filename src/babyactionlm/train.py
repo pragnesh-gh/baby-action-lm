@@ -93,7 +93,10 @@ def encode_examples(
     tokenizer: Any,
     max_length: int,
 ) -> list[dict[str, list[int]]]:
-    """Tokenize examples for training. An over-length example raises; nothing is dropped silently."""
+    """Tokenize examples for training. An over-length example raises; nothing is dropped silently.
+
+    Remove over-length rows first with the preflight exclusion list.
+    """
     return [build_causal_lm_features(example.prompt, example.target, tokenizer, max_length) for example in examples]
 
 
@@ -150,6 +153,15 @@ def train_from_config(config_path: str | Path) -> None:
         train_records, eval_records = split_from_config(records, config, "validation_source")
     else:
         train_records, eval_records = split_records(records)
+    if config.get("exclusions_path"):
+        # I import preflight here, not at the top: preflight imports this module.
+        from babyactionlm.preflight import load_exclusions
+
+        excluded = load_exclusions(config["exclusions_path"], include_tool_list=bool(config.get("include_tool_list")))
+        before = (len(train_records), len(eval_records))
+        train_records = [record for record in train_records if record.id not in excluded]
+        eval_records = [record for record in eval_records if record.id not in excluded]
+        print(f"excluded over-length rows: train {before[0] - len(train_records)}, validation {before[1] - len(eval_records)}")
     train_examples = [
         format_example(record, target_format=target_format)
         for record in _limit(train_records, config.get("train_limit"))

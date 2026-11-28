@@ -33,6 +33,17 @@ def test_render_prompt_default_has_date_command_and_cue_only():
     )
 
 
+def test_render_prompt_with_tool_list_puts_canonical_signatures_after_the_date():
+    assert render_prompt(_record(), include_tool_list=True) == (
+        "Date: 2025-06-04 (Wednesday) 15:29\n"
+        "Tools: turn_on_flashlight(); turn_off_flashlight(); open_wifi_settings(); show_map(query); "
+        "send_email(to, subject, body); create_contact(first_name, last_name, phone_number, email); "
+        "create_calendar_event(title, datetime)\n"
+        "Command: Turn on the flashlight\n"
+        "Output:\n"
+    )
+
+
 def test_render_prompt_keeps_command_text_verbatim():
     command = 'Email "Bob" at bob+1@x.org\nsubject: Hi; thanks'
     assert f"Command: {command}\nOutput:\n" in render_prompt(_record(command=command))
