@@ -178,3 +178,74 @@ def test_split_from_config_ignores_train_seed():
 
     assert [r.id for r in first] == [r.id for r in second]
     assert [r.id for r in first] == [r.id for r in split_train_validation(records, split_seed=42)[1]]
+
+
+def _run_config(tmp_path, **extra):
+    from babyactionlm.run_dir import RunConfig
+
+    return RunConfig(
+        run_name="r", base_model_dir="models/x", target_format="func_v1", train_seed=1, learning_rate=1e-3,
+        runs_root=str(tmp_path / "runs"), **extra,
+    )
+
+
+def _tool_rows(split, per_tool=25):
+    tools = ("show_map", "send_email", "create_contact", "turn_on_flashlight")
+    return [_row(split, [tool], command=f"{tool} {i}") for tool in tools for i in range(per_tool)]
+
+
+def test_rows_for_run_gives_the_runs_own_split_and_the_official_eval_rows(tmp_path):
+    from babyactionlm.data import rows_for_run
+
+    records = to_records(_tool_rows("train") + _tool_rows("eval", per_tool=2))
+    config = _run_config(tmp_path, split_seed=7, validation_size=0.2)
+
+    train, validation = split_train_validation(records, validation_size=0.2, split_seed=7)
+    assert rows_for_run(config, "train", records) == (train, 0)
+    assert rows_for_run(config, "validation", records) == (validation, 0)
+    assert rows_for_run(config, "eval", records).rows == [r for r in records if r.split == "eval"]
+    with pytest.raises(ValueError, match="split"):
+        rows_for_run(config, "dev", records)
+
+
+def test_rows_for_run_reads_quoted_split_values_as_numbers(tmp_path):
+    # A YAML config can quote a value ("0.2", "7"); the split converts it, as split_from_config does.
+    from babyactionlm.data import rows_for_run
+
+    records = to_records(_tool_rows("train"))
+    quoted = _run_config(tmp_path, split_seed="7", validation_size="0.2")
+    plain = _run_config(tmp_path, split_seed=7, validation_size=0.2)
+
+    for split in ("train", "validation"):
+        assert rows_for_run(quoted, split, records) == rows_for_run(plain, split, records)
+
+
+def test_rows_for_run_excludes_then_limits(tmp_path):
+    # The limit keeps the first rows left after the exclusions, so the order changes which rows are kept.
+    import json
+
+    from babyactionlm.data import rows_for_run
+
+    records = to_records(_tool_rows("eval"))
+    dropped = [records[i].id for i in range(0, 100, 3)]
+    extra = records[1].id
+    path = tmp_path / "exclusions.json"
+    path.write_text(json.dumps({"main_exclusions": dropped, "ablation_extra_exclusions": [extra]}), encoding="utf-8")
+
+    result = rows_for_run(_run_config(tmp_path, exclusions_path=str(path), eval_limit=20), "eval", records)
+    left = [r for r in records if r.id not in dropped]
+    assert result == (left[:20], len(dropped))
+
+    with_tools = rows_for_run(_run_config(tmp_path, exclusions_path=str(path), include_tool_list=True), "eval", records)
+    assert with_tools.n_excluded == len(dropped) + 1 and extra not in {r.id for r in with_tools.rows}
+
+
+def test_rows_for_run_limits_train_with_train_limit_and_the_other_splits_with_eval_limit(tmp_path):
+    from babyactionlm.data import rows_for_run
+
+    records = to_records(_tool_rows("train", per_tool=50))
+    config = _run_config(tmp_path, train_limit=30, eval_limit=5)
+    train, validation = split_train_validation(records)
+
+    assert rows_for_run(config, "train", records).rows == train[:30]
+    assert rows_for_run(config, "validation", records).rows == validation[:5]

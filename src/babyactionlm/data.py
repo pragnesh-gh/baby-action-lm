@@ -7,9 +7,12 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Collection, Iterable, Mapping, NamedTuple, Sequence
 
 from babyactionlm.schema import ToolCall, from_dataset_function
+
+if TYPE_CHECKING:
+    from babyactionlm.run_dir import RunConfig
 
 
 @dataclass(frozen=True)
@@ -36,11 +39,18 @@ def to_records(rows: Iterable[dict]) -> list[MobileActionRecord]:
     return records
 
 
-def load_mobile_actions(split: str = "train") -> list[MobileActionRecord]:
-    """Load the Mobile Actions dataset as a list of records."""
+DATASET_NAME = "google/mobile-actions"
+DATASET_REVISION = "e920309bc2acbc2e99a5e3201cf37df2b9fd9151"
+
+
+def load_mobile_actions(split: str = "train", revision: str = DATASET_REVISION) -> list[MobileActionRecord]:
+    """Load the Mobile Actions dataset, at the pinned Hub revision, as a list of records.
+
+    The pinned revision makes every run read the same rows. ``environment.json`` records it.
+    """
     from datasets import load_dataset
 
-    return to_records(load_dataset("google/mobile-actions", split=split))
+    return to_records(load_dataset(DATASET_NAME, split=split, revision=revision))
 
 
 def split_records(records: Sequence[MobileActionRecord]) -> tuple[list[MobileActionRecord], list[MobileActionRecord]]:
@@ -216,6 +226,70 @@ def split_from_config(
         validation_size=float(config.get("validation_size", 0.1)),
         split_seed=int(config.get("split_seed", SPLIT_SEED)),
     )
+
+
+RUN_SPLITS = ("train", "validation", "eval")
+
+
+class RunRows(NamedTuple):
+    """A run's rows for one split, and how many rows the exclusion list removed from it."""
+
+    rows: list[MobileActionRecord]
+    n_excluded: int
+
+
+def run_exclusions(config: RunConfig) -> set[str]:
+    """Return the ids of the run's over-length rows from ``exclusions_path``, or no ids without that list."""
+    if not config.exclusions_path:
+        return set()
+    # I import here, not at the top: preflight imports this module.
+    from babyactionlm.preflight import load_exclusions
+
+    return load_exclusions(config.exclusions_path, include_tool_list=config.include_tool_list)
+
+
+def rows_for_run(
+    config: RunConfig,
+    split: str,
+    records: Sequence[MobileActionRecord] | None = None,
+    excluded: Collection[str] | None = None,
+) -> RunRows:
+    """Return the rows a v2 run uses for ``split`` (train, validation or eval), in dataset order.
+
+    The steps always run in this order, because each seeded draw depends on the rows it gets:
+    1. split: train and validation come from the run's own split (``validation_source``,
+       ``validation_size``, ``split_seed``); eval is the official eval rows;
+    2. exclusions: drop the over-length rows of ``exclusions_path``;
+    3. limit: a smoke run keeps the first ``train_limit`` train rows or the first ``eval_limit``
+       rows of the other splits.
+
+    ``records`` defaults to the whole dataset (``load_mobile_actions()``) and ``excluded`` to
+    ``run_exclusions(config)``. A caller that needs two splits passes both, so the two splits come
+    from one read of the dataset and of the exclusion list.
+    """
+    if split not in RUN_SPLITS:
+        raise ValueError(f"split must be one of {RUN_SPLITS}, not {split!r}")
+    if records is None:
+        records = load_mobile_actions()
+    if split == "eval":
+        rows = [record for record in records if record.split == "eval"]
+    else:
+        train, validation = split_for_source(
+            records,
+            str(config.validation_source),
+            validation_size=float(config.validation_size),
+            split_seed=int(config.split_seed),
+        )
+        rows = train if split == "train" else validation
+
+    if excluded is None:
+        excluded = run_exclusions(config)
+    n_before = len(rows)
+    rows = [record for record in rows if record.id not in excluded]
+    n_excluded = n_before - len(rows)
+
+    limit = config.train_limit if split == "train" else config.eval_limit
+    return RunRows(rows[:limit] if limit else rows, n_excluded)
 
 
 def gold_calls(record: MobileActionRecord) -> list[ToolCall]:
