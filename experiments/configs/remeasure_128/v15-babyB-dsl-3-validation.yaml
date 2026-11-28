@@ -3,9 +3,9 @@ model_name: v15-babyB-dsl-3
 model_dir: outputs/models/v15/babyB-dsl-3
 target_format: dsl_v1
 eval_set: validation
-eval_source: dev
-dev_size: 0.1
-seed: 42
+eval_source: validation_v1
+validation_size: 0.1
+split_seed: 42
 max_new_tokens: 64
 raw_predictions_path: outputs/predictions/remeasure-128/v15-babyB-dsl-3-validation.jsonl
 summary_path: outputs/predictions/remeasure-128/v15-babyB-dsl-3-validation-v1-summary.csv

@@ -1,7 +1,8 @@
 """Turn dataset records into prompts and target strings for the model.
 
 ``COMMAND_HEADER`` comes before the user's command in every prompt. ``evaluate.py`` looks for it
-to find out if the trim of the prompt cut into the command.
+to find out if the trim of the prompt cut into the command. ``OUTPUT_CUE`` ends every v2 prompt
+and is the same for each target format, so the v2 prompts are byte-identical.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
-from babyactionlm.data import MobileActionRecord
+from babyactionlm.data import MobileActionRecord, parse_date_line
 from babyactionlm.schema import from_dataset_function
 
 COMMAND_HEADER = "Command:"
@@ -85,6 +86,21 @@ def format_prompt(record: MobileActionRecord, target_format: str = "json_v1") ->
             output_label,
         ]
     )
+
+
+OUTPUT_CUE = "Output:"
+
+
+def render_prompt(record: MobileActionRecord) -> str:
+    """Build the v2 prompt: date line, command, output cue.
+
+    The date comes from the row's own developer message, never today's date. The prompt ends
+    with a newline after the cue, so the target starts on its own line.
+    """
+    lines = [parse_date_line(str(record.messages[0]["content"]))]
+    lines.append(f"{COMMAND_HEADER} {extract_user_command(record)}")
+    lines.append(OUTPUT_CUE)
+    return "\n".join(lines) + "\n"
 
 
 def format_example(record: MobileActionRecord, target_format: str = "json_v1") -> FormattedExample:

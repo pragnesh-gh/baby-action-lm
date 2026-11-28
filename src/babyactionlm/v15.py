@@ -1,4 +1,4 @@
-"""Compare v1.5 dev trials and pick the best one."""
+"""Compare v1.5 validation trials and pick the best one."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def write_trial_table(path: str | Path, rows: list[dict[str, str]]) -> None:
 
 def main() -> None:
     """Build the trial table and print the selected trial."""
-    parser = argparse.ArgumentParser(description="Build and select BabyActionLM v1.5 dev trials.")
+    parser = argparse.ArgumentParser(description="Build and select BabyActionLM v1.5 validation trials.")
     parser.add_argument("summaries", nargs="+", type=Path)
     parser.add_argument("--output", type=Path, default=Path("results/v15_trials.csv"))
     args = parser.parse_args()

@@ -29,7 +29,7 @@ from babyactionlm.data import (
     load_mobile_actions,
     select_eval_records,
     split_records,
-    split_train_dev_records,
+    split_train_validation_v1,
 )
 from babyactionlm.files import read_jsonl, write_csv
 from babyactionlm.formatting import format_target
@@ -201,7 +201,7 @@ def main() -> None:
     by_id = {record.id: record for record in all_records}
     splits = {
         "eval": select_eval_records(all_records, cap=1000, seed=42),
-        "validation": split_train_dev_records(all_records, dev_size=0.1, seed=42)[1],
+        "validation": split_train_validation_v1(all_records, validation_size=0.1, seed=42)[1],
     }
     majority = majority_tool([gold_calls(record) for record in train_records])
 

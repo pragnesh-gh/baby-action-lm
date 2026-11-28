@@ -15,7 +15,8 @@ from babyactionlm.data import (
     gold_calls,
     load_mobile_actions,
     select_eval_records,
-    split_train_dev_records,
+    SPLIT_SEED,
+    split_from_config,
 )
 from babyactionlm.formatting import COMMAND_HEADER, format_example
 from babyactionlm.metrics_v1 import per_tool_summary, score_predictions
@@ -175,14 +176,12 @@ def evaluate_from_config(config_path: str | Path) -> None:
     model.eval()
 
     all_records = load_mobile_actions()
-    if config.get("eval_source") == "dev":
-        _, records = split_train_dev_records(
-            all_records,
-            dev_size=float(config.get("dev_size", 0.1)),
-            seed=int(config.get("seed", 42)),
-        )
+    if config.get("eval_source"):
+        _, records = split_from_config(all_records, config, "eval_source")
     else:
-        records = select_eval_records(all_records, cap=int(config.get("eval_cap", 1000)), seed=int(config.get("seed", 42)))
+        records = select_eval_records(
+            all_records, cap=int(config.get("eval_cap", 1000)), seed=int(config.get("split_seed", SPLIT_SEED))
+        )
     if config.get("eval_limit"):
         records = records[: int(config["eval_limit"])]
 

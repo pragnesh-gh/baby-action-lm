@@ -100,7 +100,7 @@ def run_ollama_baseline(config_path: str | Path) -> None:
     import ollama
 
     config = load_yaml(config_path)
-    records = select_eval_records(load_mobile_actions(), cap=int(config.get("eval_cap", 1000)), seed=int(config.get("seed", 42)))
+    records = select_eval_records(load_mobile_actions(), cap=int(config.get("eval_cap", 1000)), seed=int(config.get("split_seed", 42)))
     if config.get("eval_limit"):
         records = records[: int(config["eval_limit"])]
 

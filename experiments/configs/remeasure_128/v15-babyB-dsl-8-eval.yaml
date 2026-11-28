@@ -4,7 +4,7 @@ model_dir: outputs/models/v15/babyB-dsl-8
 target_format: dsl_v1
 eval_set: eval
 eval_cap: 1000
-seed: 42
+split_seed: 42
 max_new_tokens: 64
 raw_predictions_path: outputs/predictions/remeasure-128/v15-babyB-dsl-8-eval.jsonl
 summary_path: outputs/predictions/remeasure-128/v15-babyB-dsl-8-eval-v1-summary.csv
