@@ -1,3 +1,5 @@
+"""Score predicted tool calls against the gold answers."""
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -7,10 +9,12 @@ from babyactionlm.schema import ToolCall
 
 
 def _rate(count: int, total: int) -> float:
+    """Divide count by total, returning 0 when total is 0."""
     return count / total if total else 0.0
 
 
 def _counts(golds: Sequence[ToolCall], preds: Sequence[ToolCall]) -> dict[str, int]:
+    """Count parsed, correct-function, correct-argument, and exact-match predictions."""
     if len(golds) != len(preds):
         raise ValueError("gold and prediction counts must match")
     parsed = function_correct = arguments_correct = exact = 0
@@ -44,6 +48,7 @@ def score_predictions(
     timestamp: str = "",
     config_path: str = "",
 ) -> dict[str, object]:
+    """Compute the summary metrics for a list of predictions."""
     counts = _counts(golds, preds)
     total = counts["n"]
     return {
@@ -67,6 +72,7 @@ def per_tool_summary(
     model: str,
     eval_set: str,
 ) -> list[dict[str, object]]:
+    """Compute the summary metrics separately for each gold tool."""
     grouped: dict[str, list[tuple[ToolCall, ToolCall]]] = defaultdict(list)
     for gold, pred in zip(golds, preds):
         grouped[str(gold.name)].append((gold, pred))

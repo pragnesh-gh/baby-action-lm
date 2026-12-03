@@ -1,3 +1,5 @@
+"""Write evaluation results to CSV files."""
+
 from __future__ import annotations
 
 import csv
@@ -31,6 +33,7 @@ PER_TOOL_COLUMNS = [
 
 
 def _write_csv(path: str | Path, rows: Iterable[dict[str, object]], columns: list[str]) -> None:
+    """Write rows to a CSV file with the given columns."""
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", newline="", encoding="utf-8") as handle:
@@ -40,8 +43,10 @@ def _write_csv(path: str | Path, rows: Iterable[dict[str, object]], columns: lis
 
 
 def write_summary_csv(path: str | Path, rows: Iterable[dict[str, object]]) -> None:
+    """Write summary metric rows to a CSV file."""
     _write_csv(path, rows, SUMMARY_COLUMNS)
 
 
 def write_per_tool_csv(path: str | Path, rows: Iterable[dict[str, object]]) -> None:
+    """Write per-tool metric rows to a CSV file."""
     _write_csv(path, rows, PER_TOOL_COLUMNS)

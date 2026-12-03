@@ -1,3 +1,5 @@
+"""Load and split the Mobile Actions dataset."""
+
 from __future__ import annotations
 
 import random
@@ -8,6 +10,7 @@ from typing import Iterable, Sequence
 
 @dataclass(frozen=True)
 class MobileActionRecord:
+    """One example from the Mobile Actions dataset."""
     id: str
     split: str
     tools: list[dict]
@@ -15,6 +18,7 @@ class MobileActionRecord:
 
 
 def to_records(rows: Iterable[dict]) -> list[MobileActionRecord]:
+    """Turn raw dataset rows into MobileActionRecord objects with stable IDs."""
     records: list[MobileActionRecord] = []
     for index, row in enumerate(rows):
         records.append(
@@ -29,12 +33,14 @@ def to_records(rows: Iterable[dict]) -> list[MobileActionRecord]:
 
 
 def load_mobile_actions(split: str = "train") -> list[MobileActionRecord]:
+    """Load the Mobile Actions dataset as a list of records."""
     from datasets import load_dataset
 
     return to_records(load_dataset("google/mobile-actions", split=split))
 
 
 def split_records(records: Sequence[MobileActionRecord]) -> tuple[list[MobileActionRecord], list[MobileActionRecord]]:
+    """Split records into the dataset's train and eval sets."""
     train = [record for record in records if record.split == "train"]
     eval_records = [record for record in records if record.split == "eval"]
     return train, eval_records
@@ -45,6 +51,7 @@ def split_train_dev_records(
     dev_size: float = 0.1,
     seed: int = 42,
 ) -> tuple[list[MobileActionRecord], list[MobileActionRecord]]:
+    """Split the train records into train and dev sets, balanced by tool."""
     train_records = [record for record in records if record.split == "train"]
     by_tool: dict[str, list[MobileActionRecord]] = defaultdict(list)
     for record in train_records:
@@ -64,10 +71,12 @@ def split_train_dev_records(
 
 
 def gold_tool_name(record: MobileActionRecord) -> str:
+    """Return the name of the correct tool for a record."""
     return record.messages[2]["tool_calls"][0]["function"]["name"]
 
 
 def select_eval_records(records: Sequence[MobileActionRecord], cap: int = 1000, seed: int = 42) -> list[MobileActionRecord]:
+    """Pick at most cap eval records, sampled evenly across tools."""
     eval_records = [record for record in records if record.split == "eval"]
     if len(eval_records) <= cap:
         return list(eval_records)

@@ -1,3 +1,5 @@
+"""Represent tool calls and parse them from model output."""
+
 from __future__ import annotations
 
 import json
@@ -8,6 +10,7 @@ from urllib.parse import unquote
 
 @dataclass(frozen=True)
 class ToolCall:
+    """A tool name with its arguments, plus any parse error."""
     name: str | None
     arguments: dict[str, Any]
     raw: Any = None
@@ -15,10 +18,12 @@ class ToolCall:
 
     @property
     def parsed(self) -> bool:
+        """Return True when the tool call was parsed without errors."""
         return self.parse_error is None and self.name is not None
 
 
 def _json_ready(value: Any) -> Any:
+    """Convert a value into plain JSON-friendly data, dropping None values."""
     if hasattr(value, "isoformat"):
         return value.isoformat()
     if isinstance(value, Mapping):
@@ -29,6 +34,7 @@ def _json_ready(value: Any) -> Any:
 
 
 def clean_arguments(arguments: Any) -> dict[str, Any]:
+    """Turn tool-call arguments into a clean dictionary without None values."""
     if arguments is None:
         return {}
     if isinstance(arguments, str):
@@ -43,6 +49,7 @@ def clean_arguments(arguments: Any) -> dict[str, Any]:
 
 
 def _load_first_json_object(text: str) -> Any:
+    """Read the first JSON object found in a piece of text."""
     decoder = json.JSONDecoder()
     start = text.find("{")
     if start < 0:
@@ -52,6 +59,7 @@ def _load_first_json_object(text: str) -> Any:
 
 
 def parse_tool_call(output: str | Mapping[str, Any]) -> ToolCall:
+    """Parse model output (JSON or DSL) into a ToolCall, recording any error."""
     try:
         if isinstance(output, str) and "tool=" in output:
             return parse_dsl_tool_call(output)
@@ -72,6 +80,7 @@ def parse_tool_call(output: str | Mapping[str, Any]) -> ToolCall:
 
 
 def parse_dsl_tool_call(output: str) -> ToolCall:
+    """Parse a tool=...;key=value string into a ToolCall."""
     try:
         start = output.find("tool=")
         if start < 0:
@@ -89,6 +98,7 @@ def parse_dsl_tool_call(output: str) -> ToolCall:
 
 
 def from_dataset_function(function: Mapping[str, Any]) -> ToolCall:
+    """Build a ToolCall from a function entry in the dataset."""
     return parse_tool_call(
         {
             "name": function.get("name"),

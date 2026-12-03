@@ -1,3 +1,5 @@
+"""Compare v1.5 dev trials and pick the best one."""
+
 from __future__ import annotations
 
 import argparse
@@ -7,6 +9,7 @@ from typing import Iterable
 
 
 def choose_best_trial(trials: Iterable[dict[str, object]]) -> dict[str, object]:
+    """Pick the trial with the best exact match, then function accuracy, then parse rate."""
     trial_list = list(trials)
     if not trial_list:
         raise ValueError("no trials to choose from")
@@ -21,6 +24,7 @@ def choose_best_trial(trials: Iterable[dict[str, object]]) -> dict[str, object]:
 
 
 def _read_first_row(path: str | Path) -> dict[str, str]:
+    """Read the first row of a CSV summary file."""
     with Path(path).open("r", encoding="utf-8", newline="") as handle:
         rows = list(csv.DictReader(handle))
     if not rows:
@@ -29,6 +33,7 @@ def _read_first_row(path: str | Path) -> dict[str, str]:
 
 
 def build_trial_table(summary_paths: Iterable[str | Path]) -> tuple[list[dict[str, str]], dict[str, str]]:
+    """Combine trial summaries into one table and mark the best trial."""
     rows: list[dict[str, str]] = []
     for summary_path in summary_paths:
         row = _read_first_row(summary_path)
@@ -44,6 +49,7 @@ def build_trial_table(summary_paths: Iterable[str | Path]) -> tuple[list[dict[st
 
 
 def write_trial_table(path: str | Path, rows: list[dict[str, str]]) -> None:
+    """Write the trial table to a CSV file."""
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
     if not rows:
@@ -56,6 +62,7 @@ def write_trial_table(path: str | Path, rows: list[dict[str, str]]) -> None:
 
 
 def main() -> None:
+    """Build the trial table and print the selected trial."""
     parser = argparse.ArgumentParser(description="Build and select BabyActionLM v1.5 dev trials.")
     parser.add_argument("summaries", nargs="+", type=Path)
     parser.add_argument("--output", type=Path, default=Path("results/v15_trials.csv"))

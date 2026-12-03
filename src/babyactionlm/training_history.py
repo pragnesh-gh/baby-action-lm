@@ -1,3 +1,5 @@
+"""Extract and plot loss curves from training logs."""
+
 from __future__ import annotations
 
 import argparse
@@ -8,6 +10,7 @@ from typing import Iterable
 
 
 def extract_trainer_history(model_name: str, trainer_state_path: str | Path) -> list[dict[str, object]]:
+    """Read the train and eval loss values from a trainer state file."""
     state = json.loads(Path(trainer_state_path).read_text(encoding="utf-8"))
     rows: list[dict[str, object]] = []
     for entry in state.get("log_history", []):
@@ -35,6 +38,7 @@ def extract_trainer_history(model_name: str, trainer_state_path: str | Path) -> 
 
 
 def write_training_history_csv(path: str | Path, rows: Iterable[dict[str, object]]) -> None:
+    """Write loss history rows to a CSV file."""
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", encoding="utf-8", newline="") as handle:
@@ -44,6 +48,7 @@ def write_training_history_csv(path: str | Path, rows: Iterable[dict[str, object
 
 
 def write_training_curve_plot(rows: list[dict[str, object]], output_path: str | Path) -> None:
+    """Save plots of train and eval loss over epochs for each model."""
     import matplotlib.pyplot as plt
 
     output = Path(output_path)
@@ -69,6 +74,7 @@ def write_training_curve_plot(rows: list[dict[str, object]], output_path: str | 
 
 
 def build_training_history(model_state_paths: dict[str, str | Path], output_csv: str | Path, output_plot: str | Path) -> None:
+    """Build the loss history CSV and plot for several models."""
     rows: list[dict[str, object]] = []
     for model_name, state_path in model_state_paths.items():
         rows.extend(extract_trainer_history(model_name, state_path))
@@ -77,6 +83,7 @@ def build_training_history(model_state_paths: dict[str, str | Path], output_csv:
 
 
 def main() -> None:
+    """Build the training history from the command line."""
     parser = argparse.ArgumentParser(description="Extract BabyA/B trainer-state loss curves.")
     parser.add_argument(
         "--state",

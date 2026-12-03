@@ -1,3 +1,5 @@
+"""Evaluate a fine-tuned model on Mobile Actions tool calls."""
+
 from __future__ import annotations
 
 import argparse
@@ -15,6 +17,7 @@ from babyactionlm.schema import from_dataset_function, parse_tool_call
 
 
 def prepare_generation_inputs(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Drop token_type_ids so the inputs can be passed to generate."""
     return {key: value for key, value in inputs.items() if key != "token_type_ids"}
 
 
@@ -25,6 +28,7 @@ def tokenize_prompt_for_generation(
     model_max_length: int,
     max_new_tokens: int,
 ) -> dict[str, Any]:
+    """Tokenize the prompt so it fits the model's window with room for generated tokens."""
     prompt_length = max(1, model_max_length - max_new_tokens)
     inputs = tokenizer(
         prompt,
@@ -36,6 +40,7 @@ def tokenize_prompt_for_generation(
 
 
 def generate_text(model: Any, tokenizer: Any, prompt: str, max_new_tokens: int) -> str:
+    """Generate the model's reply to a prompt using greedy decoding."""
     import torch
 
     model_max_length = int(getattr(model.config, "max_position_embeddings", 128))
@@ -59,6 +64,7 @@ def generate_text(model: Any, tokenizer: Any, prompt: str, max_new_tokens: int) 
 
 
 def evaluate_from_config(config_path: str | Path) -> None:
+    """Run the evaluation described by a config file and save the results."""
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     config = load_yaml(config_path)
@@ -124,6 +130,7 @@ def evaluate_from_config(config_path: str | Path) -> None:
 
 
 def main() -> None:
+    """Run the evaluation from the command line."""
     parser = argparse.ArgumentParser(description="Evaluate BabyActionLM checkpoints.")
     parser.add_argument("config", type=Path)
     args = parser.parse_args()

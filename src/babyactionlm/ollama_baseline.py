@@ -1,3 +1,5 @@
+"""Evaluate the FunctionGemma baseline through Ollama."""
+
 from __future__ import annotations
 
 import argparse
@@ -15,12 +17,14 @@ from babyactionlm.schema import ToolCall, from_dataset_function, parse_tool_call
 
 
 def _get_value(item: Any, key: str, default: Any = None) -> Any:
+    """Read a field from either a dictionary or an object."""
     if isinstance(item, Mapping):
         return item.get(key, default)
     return getattr(item, key, default)
 
 
 def normalize_ollama_message(response: Mapping[str, Any] | Any) -> ToolCall:
+    """Turn an Ollama chat response into a ToolCall."""
     message = _get_value(response, "message", response)
     tool_calls = _get_value(message, "tool_calls")
     if tool_calls:
@@ -35,6 +39,7 @@ def normalize_ollama_message(response: Mapping[str, Any] | Any) -> ToolCall:
 
 
 def _normalize_schema_value(value: Any) -> Any:
+    """Clean a tool schema value so Ollama can read it."""
     if isinstance(value, Mapping):
         normalized = {}
         for key, inner in value.items():
@@ -57,6 +62,7 @@ def _normalize_schema_value(value: Any) -> Any:
 
 
 def normalize_tools_for_ollama(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convert dataset tool definitions into the format Ollama expects."""
     normalized_tools = []
     for tool in tools:
         function = tool["function"]
@@ -75,10 +81,12 @@ def normalize_tools_for_ollama(tools: list[dict[str, Any]]) -> list[dict[str, An
 
 
 def _tool_specs(record: Any) -> list[dict[str, Any]]:
+    """Return a record's tools in Ollama format."""
     return normalize_tools_for_ollama(list(record.tools))
 
 
 def _fallback_prompt(record: Any) -> str:
+    """Build a plain-text prompt asking for the tool call as JSON."""
     tool_names = [tool["function"]["name"] for tool in record.tools]
     return (
         "Return only compact JSON with keys name and arguments for one mobile tool call.\n"
@@ -88,6 +96,7 @@ def _fallback_prompt(record: Any) -> str:
 
 
 def run_ollama_baseline(config_path: str | Path) -> None:
+    """Run the Ollama baseline described by a config file and save the results."""
     import ollama
 
     config = load_yaml(config_path)
@@ -144,6 +153,7 @@ def run_ollama_baseline(config_path: str | Path) -> None:
 
 
 def main() -> None:
+    """Run the Ollama baseline from the command line."""
     parser = argparse.ArgumentParser(description="Evaluate functiongemma:270m with Ollama.")
     parser.add_argument("config", type=Path)
     args = parser.parse_args()

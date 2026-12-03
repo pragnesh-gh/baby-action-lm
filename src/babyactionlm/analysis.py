@@ -1,3 +1,5 @@
+"""Combine evaluation results into tables, plots, and example lists."""
+
 from __future__ import annotations
 
 import argparse
@@ -12,6 +14,7 @@ PER_TOOL_GLOB = "*per-tool.csv"
 
 
 def combine_csv_files(paths: Iterable[str | Path]) -> list[dict[str, str]]:
+    """Read several CSV files into one list of rows, noting each row's source file."""
     rows: list[dict[str, str]] = []
     for path_like in paths:
         path = Path(path_like)
@@ -25,6 +28,7 @@ def combine_csv_files(paths: Iterable[str | Path]) -> list[dict[str, str]]:
 
 
 def write_rows(path: str | Path, rows: list[dict[str, object]]) -> None:
+    """Write a list of row dictionaries to a CSV file."""
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
     if not rows:
@@ -38,12 +42,14 @@ def write_rows(path: str | Path, rows: list[dict[str, object]]) -> None:
 
 
 def _same_tool_call(row: dict) -> bool:
+    """Check whether the prediction matches the gold tool name and arguments."""
     gold = row.get("gold", {})
     prediction = row.get("prediction", {})
     return gold.get("name") == prediction.get("name") and gold.get("arguments") == prediction.get("arguments")
 
 
 def _bucket(row: dict) -> str:
+    """Sort a prediction into correct, parse error, wrong tool, or wrong arguments."""
     prediction = row.get("prediction", {})
     if prediction.get("parse_error"):
         return "parse_error"
@@ -55,6 +61,7 @@ def _bucket(row: dict) -> str:
 
 
 def collect_qualitative_examples(paths: Iterable[str | Path], limit_per_bucket: int = 5) -> dict[str, list[dict]]:
+    """Collect a few example predictions of each outcome type from JSONL files."""
     buckets = {"correct": [], "parse_error": [], "wrong_tool": [], "wrong_arguments": []}
     for path_like in paths:
         path = Path(path_like)
@@ -73,6 +80,7 @@ def collect_qualitative_examples(paths: Iterable[str | Path], limit_per_bucket: 
 
 
 def write_qualitative_markdown(path: str | Path, examples: dict[str, list[dict]]) -> None:
+    """Write the collected examples to a Markdown file."""
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
     lines = ["# Qualitative Examples", ""]
@@ -95,6 +103,7 @@ def write_qualitative_markdown(path: str | Path, examples: dict[str, list[dict]]
 
 
 def write_metric_plot(summary_rows: list[dict[str, str]], output_path: str | Path) -> None:
+    """Save a bar chart comparing the main metrics across models."""
     import matplotlib.pyplot as plt
 
     metrics = ["parse_rate", "function_accuracy", "argument_exact_match", "tool_call_exact_match"]
@@ -120,6 +129,7 @@ def write_metric_plot(summary_rows: list[dict[str, str]], output_path: str | Pat
 
 
 def write_per_tool_plot(per_tool_rows: list[dict[str, str]], output_path: str | Path) -> None:
+    """Save a bar chart of exact tool-call match for each tool and model."""
     import matplotlib.pyplot as plt
 
     if not per_tool_rows:
@@ -151,6 +161,7 @@ def write_per_tool_plot(per_tool_rows: list[dict[str, str]], output_path: str | 
 
 
 def build_analysis(results_dir: str | Path = "results", raw_dir: str | Path = "outputs/predictions") -> None:
+    """Build the combined result tables, plots, and qualitative examples."""
     results = Path(results_dir)
     summary_files = sorted(
         path for path in results.glob(SUMMARY_GLOB)
@@ -177,6 +188,7 @@ def build_analysis(results_dir: str | Path = "results", raw_dir: str | Path = "o
 
 
 def main() -> None:
+    """Run the analysis from the command line."""
     parser = argparse.ArgumentParser(description="Build combined result tables, plots, and qualitative examples.")
     parser.add_argument("--results-dir", default="results")
     parser.add_argument("--raw-dir", default="outputs/predictions")

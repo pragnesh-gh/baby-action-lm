@@ -1,3 +1,5 @@
+"""Turn dataset records into prompts and target strings for the model."""
+
 from __future__ import annotations
 
 import json
@@ -11,6 +13,7 @@ from babyactionlm.schema import from_dataset_function
 
 @dataclass(frozen=True)
 class FormattedExample:
+    """A prompt and its target text, ready for training or evaluation."""
     id: str
     split: str
     prompt: str
@@ -18,6 +21,7 @@ class FormattedExample:
 
 
 def tool_signature(tool: dict[str, Any]) -> str:
+    """Return a short signature like name(arg1,arg2) for a tool."""
     function = tool["function"]
     parameters = function.get("parameters") or {}
     properties = parameters.get("properties") or {}
@@ -26,14 +30,17 @@ def tool_signature(tool: dict[str, Any]) -> str:
 
 
 def extract_user_command(record: MobileActionRecord) -> str:
+    """Return the user's command text from a record."""
     return str(record.messages[1]["content"])
 
 
 def extract_gold_function(record: MobileActionRecord) -> dict[str, Any]:
+    """Return the correct function call stored in a record."""
     return dict(record.messages[2]["tool_calls"][0]["function"])
 
 
 def format_dsl_target(record: MobileActionRecord) -> str:
+    """Write the gold tool call in the compact tool=...;key=value format."""
     tool_call = from_dataset_function(extract_gold_function(record))
     parts = [f"tool={quote(str(tool_call.name), safe='')}"]
     for key, value in tool_call.arguments.items():
@@ -42,6 +49,7 @@ def format_dsl_target(record: MobileActionRecord) -> str:
 
 
 def format_json_target(record: MobileActionRecord) -> str:
+    """Write the gold tool call as compact JSON."""
     tool_call = from_dataset_function(extract_gold_function(record))
     return json.dumps(
         {"name": tool_call.name, "arguments": tool_call.arguments},
@@ -51,6 +59,7 @@ def format_json_target(record: MobileActionRecord) -> str:
 
 
 def format_target(record: MobileActionRecord, target_format: str = "json_v1") -> str:
+    """Write the gold tool call in the chosen target format."""
     if target_format == "json_v1":
         return format_json_target(record)
     if target_format == "dsl_v1":
@@ -59,6 +68,7 @@ def format_target(record: MobileActionRecord, target_format: str = "json_v1") ->
 
 
 def format_prompt(record: MobileActionRecord, target_format: str = "json_v1") -> str:
+    """Build the model prompt listing the tools and the user's command."""
     tools = "; ".join(tool_signature(tool) for tool in record.tools)
     output_label = "TOOL:" if target_format == "dsl_v1" else "JSON:"
     return "\n".join(
@@ -72,6 +82,7 @@ def format_prompt(record: MobileActionRecord, target_format: str = "json_v1") ->
 
 
 def format_example(record: MobileActionRecord, target_format: str = "json_v1") -> FormattedExample:
+    """Build the prompt and target for one record."""
     return FormattedExample(
         id=record.id,
         split=record.split,

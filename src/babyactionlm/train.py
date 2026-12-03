@@ -1,3 +1,5 @@
+"""Fine-tune a small language model on Mobile Actions."""
+
 from __future__ import annotations
 
 import argparse
@@ -10,6 +12,7 @@ from babyactionlm.formatting import FormattedExample, format_example
 
 
 def build_causal_lm_features(prompt: str, target: str, tokenizer: Any, max_length: int) -> dict[str, list[int]]:
+    """Tokenize a prompt and target into padded inputs and labels for training."""
     prompt_ids = tokenizer(prompt, add_special_tokens=False)["input_ids"]
     eos = f" {tokenizer.eos_token}" if getattr(tokenizer, "eos_token", None) else ""
     target_ids = tokenizer(f"{target}{eos}", add_special_tokens=False)["input_ids"]
@@ -33,6 +36,7 @@ def build_causal_lm_features(prompt: str, target: str, tokenizer: Any, max_lengt
 
 
 def _limit(items: list[Any], limit: int | None) -> list[Any]:
+    """Return the first limit items, or all items if no limit is set."""
     return items[:limit] if limit else items
 
 
@@ -41,6 +45,7 @@ def encode_examples(
     tokenizer: Any,
     max_length: int,
 ) -> list[dict[str, list[int]]]:
+    """Tokenize examples for training, skipping ones whose target is too long."""
     encoded = []
     for example in examples:
         try:
@@ -51,6 +56,7 @@ def encode_examples(
 
 
 def precision_flags() -> dict[str, bool]:
+    """Choose bf16 or fp16 training based on the available GPU."""
     import torch
 
     if not torch.cuda.is_available():
@@ -59,6 +65,7 @@ def precision_flags() -> dict[str, bool]:
 
 
 def _training_args(output_dir: str, config: dict[str, Any]):
+    """Build the Hugging Face TrainingArguments from the config."""
     from transformers import TrainingArguments
 
     kwargs = {
@@ -83,6 +90,7 @@ def _training_args(output_dir: str, config: dict[str, Any]):
 
 
 def train_from_config(config_path: str | Path) -> None:
+    """Fine-tune a model as described by a config file and save it."""
     from datasets import Dataset
     from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer
 
@@ -126,6 +134,7 @@ def train_from_config(config_path: str | Path) -> None:
 
 
 def main() -> None:
+    """Run training from the command line."""
     parser = argparse.ArgumentParser(description="Fine-tune BabyA/B on Mobile Actions.")
     parser.add_argument("config", type=Path)
     args = parser.parse_args()
