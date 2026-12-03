@@ -4,11 +4,7 @@ from babyactionlm.evaluate import tokenize_prompt_for_generation
 
 
 class WordTokenizer:
-    """One token per whitespace-separated word; lowercases on decode like the v1 BabyLM tokenizer.
-
-    v1 evaluate.py let the tokenizer truncate (HF default: keep the START), which returned
-    "task: map the command to one" for LONG_PROMPT at a 6-token budget.
-    """
+    """One token per whitespace-separated word; lowercases on decode like the v1 BabyLM tokenizer."""
 
     def __init__(self):
         self._vocab: dict[str, int] = {}

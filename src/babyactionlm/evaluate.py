@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 from babyactionlm.config import load_yaml
 from babyactionlm.data import load_mobile_actions, select_eval_records, split_train_dev_records
@@ -27,7 +27,8 @@ class PromptInputs:
     command_visible: bool
 
 
-class InputVisibility(NamedTuple):
+@dataclass(frozen=True)
+class InputVisibility:
     """Which key parts of a prompt survived into the decoded model input."""
 
     cue_kept: bool
@@ -142,7 +143,8 @@ def evaluate_from_config(config_path: str | Path) -> None:
     for record in records:
         example = format_example(record, target_format=target_format)
         gold = from_dataset_function(record.messages[2]["tool_calls"][0]["function"])
-        text, prompt_inputs = generate_text(model, tokenizer, example.prompt, int(config.get("max_new_tokens", 64)))
+        max_new_tokens = int(config.get("max_new_tokens", 64))
+        text, prompt_inputs = generate_text(model, tokenizer, example.prompt, max_new_tokens)
         pred = parse_tool_call(text)
         golds.append(gold)
         preds.append(pred)
