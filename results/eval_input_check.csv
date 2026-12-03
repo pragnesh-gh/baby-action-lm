@@ -1,0 +1,5 @@
+tokenizer,target_format,truncation,prompt_budget,n,median_prompt_tokens,cue_kept,command_header_kept,whole_command_kept
+outputs/models/v15/babyB-dsl-3,json_v1,old_keep_start,64,961,172,0,0,0
+outputs/models/v15/babyB-dsl-3,json_v1,new_keep_end,64,961,172,961,592,592
+outputs/models/v15/babyB-dsl-3,dsl_v1,old_keep_start,64,961,172,0,0,0
+outputs/models/v15/babyB-dsl-3,dsl_v1,new_keep_end,64,961,172,961,592,592

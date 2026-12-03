@@ -10,6 +10,10 @@ from urllib.parse import quote
 from babyactionlm.data import MobileActionRecord
 from babyactionlm.schema import from_dataset_function
 
+# Header before the user's command in every prompt. evaluate.py looks for it to tell
+# whether trimming the prompt cut into the command.
+COMMAND_HEADER = "Command:"
+
 
 @dataclass(frozen=True)
 class FormattedExample:
@@ -75,7 +79,7 @@ def format_prompt(record: MobileActionRecord, target_format: str = "json_v1") ->
         [
             "Task: map the command to one mobile tool call.",
             f"Tools: {tools}",
-            f"Command: {extract_user_command(record)}",
+            f"{COMMAND_HEADER} {extract_user_command(record)}",
             output_label,
         ]
     )

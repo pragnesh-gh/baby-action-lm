@@ -28,7 +28,7 @@ def test_write_summary_csv_creates_expected_header():
 
     assert output.read_text().splitlines()[0] == (
         "model,checkpoint,eval_set,n,parse_rate,function_accuracy,"
-        "argument_exact_match,tool_call_exact_match,timestamp,config_path"
+        "argument_exact_match,tool_call_exact_match,command_cut_rate,timestamp,config_path"
     )
 
 

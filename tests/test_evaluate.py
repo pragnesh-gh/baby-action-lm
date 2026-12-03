@@ -1,36 +1,61 @@
-from babyactionlm.evaluate import prepare_generation_inputs, tokenize_prompt_for_generation
+import pytest
+
+from babyactionlm.evaluate import tokenize_prompt_for_generation
 
 
-def test_prepare_generation_inputs_drops_token_type_ids_for_llama_generation():
-    inputs = {
-        "input_ids": [1, 2, 3],
-        "attention_mask": [1, 1, 1],
-        "token_type_ids": [0, 0, 0],
-    }
+class WordTokenizer:
+    """One token per whitespace-separated word; lowercases on decode like the v1 BabyLM tokenizer.
 
-    prepared = prepare_generation_inputs(inputs)
+    v1 evaluate.py let the tokenizer truncate (HF default: keep the START), which returned
+    "task: map the command to one" for LONG_PROMPT at a 6-token budget.
+    """
 
-    assert prepared == {"input_ids": [1, 2, 3], "attention_mask": [1, 1, 1]}
+    def __init__(self):
+        self._vocab: dict[str, int] = {}
 
+    def __call__(self, prompt, add_special_tokens=True):
+        del add_special_tokens
+        ids = [self._vocab.setdefault(word, len(self._vocab) + 1) for word in prompt.split()]
+        return {"input_ids": ids, "attention_mask": [1] * len(ids)}
 
-class CountingTokenizer:
-    pad_token_id = 0
-
-    def __call__(self, prompt, return_tensors=None, truncation=False, max_length=None):
-        del prompt, return_tensors
-        ids = list(range(10))
-        if truncation:
-            ids = ids[-max_length:]
-        return {"input_ids": [ids], "attention_mask": [[1] * len(ids)], "token_type_ids": [[0] * len(ids)]}
+    def decode(self, ids, skip_special_tokens=False):
+        del skip_special_tokens
+        words = {index: word for word, index in self._vocab.items()}
+        return " ".join(words[i] for i in ids).lower()
 
 
-def test_tokenize_prompt_for_generation_leaves_room_for_new_tokens():
-    inputs = tokenize_prompt_for_generation(
-        CountingTokenizer(),
-        "ignored",
-        model_max_length=8,
-        max_new_tokens=3,
-    )
+LONG_PROMPT = "\n".join(
+    [
+        "Task: map the command to one mobile tool call.",
+        "Tools: t1(); t2(a); t3(a, b); t4(a, b, c); t5(); t6(a); t7(a)",
+        "Command: turn on the flashlight",
+        "TOOL:",
+    ]
+)
 
-    assert inputs["input_ids"] == [[5, 6, 7, 8, 9]]
-    assert "token_type_ids" not in inputs
+
+def test_long_prompt_keeps_the_command_and_cue_like_training():
+    tokenizer = WordTokenizer()
+
+    inputs = tokenize_prompt_for_generation(tokenizer, LONG_PROMPT, model_max_length=10, max_new_tokens=4)
+
+    assert tokenizer.decode(inputs.input_ids) == "command: turn on the flashlight tool:"
+    assert inputs.command_visible is True
+
+
+def test_prompt_cut_inside_the_command_is_kept_and_flagged():
+    tokenizer = WordTokenizer()
+
+    inputs = tokenize_prompt_for_generation(tokenizer, LONG_PROMPT, model_max_length=7, max_new_tokens=4)
+
+    assert tokenizer.decode(inputs.input_ids) == "the flashlight tool:"
+    assert inputs.command_visible is False
+    assert inputs.prompt_tokens_total == 26
+    assert inputs.prompt_tokens_kept == 3
+
+
+def test_prompt_that_loses_its_output_cue_raises():
+    prompt = "Command: turn on the flashlight\nJSON output:"
+
+    with pytest.raises(ValueError, match="output cue"):
+        tokenize_prompt_for_generation(WordTokenizer(), prompt, model_max_length=5, max_new_tokens=4)
