@@ -39,6 +39,15 @@ def test_long_prompt_keeps_the_command_and_cue_like_training():
     assert inputs.command_visible is True
 
 
+def test_prompt_cut_only_in_the_header_still_shows_the_command():
+    tokenizer = WordTokenizer()
+
+    inputs = tokenize_prompt_for_generation(tokenizer, LONG_PROMPT, model_max_length=9, max_new_tokens=4)
+
+    assert tokenizer.decode(inputs.input_ids) == "turn on the flashlight tool:"
+    assert inputs.command_visible is True
+
+
 def test_prompt_cut_inside_the_command_is_kept_and_flagged():
     tokenizer = WordTokenizer()
 

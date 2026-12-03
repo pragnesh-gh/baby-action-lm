@@ -32,6 +32,7 @@ class InputVisibility:
     """Which key parts of a prompt survived into the decoded model input."""
 
     cue_kept: bool
+    header_kept: bool
     command_visible: bool
 
 
@@ -40,16 +41,22 @@ def _normalize(text: str) -> str:
     return "".join(text.lower().split())
 
 
-def input_visibility(prompt: str, model_input: str) -> InputVisibility:
-    """Check whether the decoded model input still has the command header and output cue.
+def input_visibility(tokenizer: Any, prompt: str, model_input: str) -> InputVisibility:
+    """Check which parts of the prompt survive in the decoded model input.
 
-    The prompt's last line is its output cue ("JSON:"/"TOOL:"), which must end the input.
+    The prompt ends with "<COMMAND_HEADER> <command>" and then the output cue ("JSON:"/"TOOL:")
+    on its last line. The command counts as visible only if all of its text survives. It is
+    compared after a round trip through the tokenizer, because the v1 tokenizer drops
+    characters such as "+" and "@".
     """
-    cue = prompt.strip().splitlines()[-1]
+    body, cue = prompt.strip().rsplit("\n", 1)
+    command = body.rsplit(COMMAND_HEADER, 1)[-1]
+    command_as_seen = tokenizer.decode(tokenizer(command, add_special_tokens=False)["input_ids"])
     seen = _normalize(model_input)
     return InputVisibility(
         cue_kept=seen.endswith(_normalize(cue)),
-        command_visible=_normalize(COMMAND_HEADER) in seen,
+        header_kept=_normalize(COMMAND_HEADER) in seen,
+        command_visible=_normalize(command_as_seen) in seen,
     )
 
 
@@ -70,9 +77,9 @@ def tokenize_prompt_for_generation(
     prompt_ids = list(tokenizer(prompt, add_special_tokens=False)["input_ids"])
     kept_ids = prompt_ids[-prompt_budget:]
     model_input = tokenizer.decode(kept_ids, skip_special_tokens=True)
-    visibility = input_visibility(prompt, model_input)
+    visibility = input_visibility(tokenizer, prompt, model_input)
     # A lost output cue means the trimming is broken, not that the data is long: fail loudly.
-    # A lost command header only means the command is long: keep the row and flag it.
+    # A partly cut command only means the command is long: keep the row and flag it.
     if not visibility.cue_kept:
         raise ValueError(
             f"output cue missing from the end of the model input after trimming "

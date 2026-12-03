@@ -6,7 +6,7 @@ OLD evaluate.py did (HF default: keep the start, cut the end) and the way the NE
 
 - the output cue ("json:"/"tool:") at the end,
 - the "command:" header,
-- the whole command (header and cue both present).
+- the whole command text (compared after a round trip through the tokenizer).
 
 No model is loaded: only the tokenizer. All v1/v1.5 checkpoints share one tokenizer.
 
@@ -55,18 +55,14 @@ def new_model_input(tokenizer: Any, prompt: str, model_max_length: int, max_new_
     return tokenizer.decode(inputs.input_ids, skip_special_tokens=True)
 
 
-def count_visible_parts(prompts: list[str], model_inputs: list[str]) -> dict[str, int]:
-    """Count rows whose model input kept the cue, the command header, and both.
-
-    Both kept means the whole command was seen: the kept tokens are one contiguous
-    piece of the prompt, and the command sits between the header and the cue.
-    """
+def count_visible_parts(tokenizer: Any, prompts: list[str], model_inputs: list[str]) -> dict[str, int]:
+    """Count rows whose model input kept the output cue, the command header, and the whole command."""
     counts = {"cue_kept": 0, "command_header_kept": 0, "whole_command_kept": 0}
     for prompt, model_input in zip(prompts, model_inputs):
-        visibility = input_visibility(prompt, model_input)
+        visibility = input_visibility(tokenizer, prompt, model_input)
         counts["cue_kept"] += visibility.cue_kept
-        counts["command_header_kept"] += visibility.command_visible
-        counts["whole_command_kept"] += visibility.cue_kept and visibility.command_visible
+        counts["command_header_kept"] += visibility.header_kept
+        counts["whole_command_kept"] += visibility.command_visible
     return counts
 
 
@@ -103,7 +99,7 @@ def main() -> None:
                     "prompt_budget": budget,
                     "n": len(prompts),
                     "median_prompt_tokens": median(totals),
-                    **count_visible_parts(prompts, model_inputs),
+                    **count_visible_parts(tokenizer, prompts, model_inputs),
                 }
             )
             print(f"[{target_format}] example model input, {truncation}: {model_inputs[0]!r}")
