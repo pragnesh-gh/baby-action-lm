@@ -5,7 +5,7 @@ latest epoch (``train_v2`` handles that). Each run is a separate subprocess, so 
 CUDA OOM in one run cannot take the grid down; its output goes to ``<run_dir>/train.log``.
 
 Usage (repo root, PYTHONPATH=src HF_HUB_OFFLINE=1 USE_TF=0):
-    python -m babyactionlm.train_grid outputs/configs/v2/smoke/*.yaml
+    python -m babyactionlm.train_grid outputs/configs/v2/lr_sweep/*.yaml
 """
 
 from __future__ import annotations

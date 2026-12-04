@@ -2,6 +2,7 @@
 
 Groups:
   smoke/     2 small runs on the old models (3 epochs, 2048 train rows). They check the resume.
+  lr_sweep/  new B, function-style, seed 1, LR in {5e-5, 1e-4, 3e-4, 1e-3}.
   grid/      the full lineup, 38 runs. Without --lr, the learning_rate of these runs is null and
              loading them raises an error. Run again with --lr.
 
@@ -26,6 +27,7 @@ RANDOM_INIT = "outputs/models/pretrain_v2/random-init-s{seed}"
 ROPE_X4 = {"type": "linear", "factor": 4.0}
 FORMATS = ("json_v2", "func_v1")
 SEEDS = (1, 2, 3)
+SWEEP_LRS = (5e-5, 1e-4, 3e-4, 1e-3)
 
 
 def run(name: str, base: str, fmt: str, seed: int, lr: float | None, **extra) -> dict:
@@ -57,6 +59,11 @@ def smoke() -> list[dict]:
         run("smoke-oldA-json_v2", OLD["oldA"], "json_v2", 1, 1e-4, **common),
         run("smoke-oldB-func_v1", OLD["oldB"], "func_v1", 1, 1e-4, **common),
     ]
+
+
+def lr_sweep() -> list[dict]:
+    """Return the sweep: new B, function-style, seed 1, four LRs, full 25 epochs."""
+    return [run(f"sweep-newB-func_v1-s1-lr{lr:g}", NEW["newB"], "func_v1", 1, lr) for lr in SWEEP_LRS]
 
 
 def each_format_and_seed(model: str, base: str, lr: float | None, **extra) -> list[dict]:
@@ -97,6 +104,7 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=None, help="LR chosen by the sweep (ticket 12)")
     args = parser.parse_args()
     write("smoke", smoke())
+    write("lr_sweep", lr_sweep())
     write("grid", grid(args.lr))
 
 

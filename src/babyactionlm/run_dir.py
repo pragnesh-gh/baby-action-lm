@@ -104,6 +104,11 @@ def epoch_name(epoch: int) -> str:
     return f"epoch_{epoch:02d}"
 
 
+def epoch_number(name: str) -> int:
+    """Return the epoch of a checkpoint directory name: ``epoch_07`` -> 7 (inverse of ``epoch_name``)."""
+    return int(name.removeprefix("epoch_"))
+
+
 def best_epoch(val_loss_by_epoch: dict[int, float]) -> int:
     """Return the best epoch: lowest validation loss, earliest on ties."""
     return min(sorted(val_loss_by_epoch), key=lambda epoch: (val_loss_by_epoch[epoch], epoch))
