@@ -228,6 +228,17 @@ def split_from_config(
     )
 
 
+def limit_rows(records: Sequence[MobileActionRecord], limit: int | None, seed: int) -> list[MobileActionRecord]:
+    """Return a seeded random sample of ``limit`` rows in dataset order, or every row if no limit applies.
+
+    The splits are sorted by tool, so the first N rows would cover only the first tools.
+    """
+    if limit is None or limit >= len(records):
+        return list(records)
+    keep = set(random.Random(seed).sample(range(len(records)), limit))
+    return [record for index, record in enumerate(records) if index in keep]
+
+
 RUN_SPLITS = ("train", "validation", "eval")
 
 
@@ -260,8 +271,8 @@ def rows_for_run(
     1. split: train and validation come from the run's own split (``validation_source``,
        ``validation_size``, ``split_seed``); eval is the official eval rows;
     2. exclusions: drop the over-length rows of ``exclusions_path``;
-    3. limit: a smoke run keeps the first ``train_limit`` train rows or the first ``eval_limit``
-       rows of the other splits.
+    3. limit, one seeded draw (``limit_rows``): a smoke run keeps ``train_limit`` train rows
+       or ``eval_limit`` rows of the other splits, drawn with ``split_seed``.
 
     ``records`` defaults to the whole dataset (``load_mobile_actions()``) and ``excluded`` to
     ``run_exclusions(config)``. A caller that needs two splits passes both, so the two splits come
@@ -289,7 +300,7 @@ def rows_for_run(
     n_excluded = n_before - len(rows)
 
     limit = config.train_limit if split == "train" else config.eval_limit
-    return RunRows(rows[:limit] if limit else rows, n_excluded)
+    return RunRows(limit_rows(rows, limit, seed=config.split_seed), n_excluded)
 
 
 def gold_calls(record: MobileActionRecord) -> list[ToolCall]:

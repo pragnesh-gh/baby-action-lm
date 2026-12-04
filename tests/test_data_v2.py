@@ -6,6 +6,7 @@ from collections import Counter
 import pytest
 
 from babyactionlm.data import (
+    limit_rows,
     parse_date_line,
     split_from_config,
     split_train_validation,
@@ -180,6 +181,29 @@ def test_split_from_config_ignores_train_seed():
     assert [r.id for r in first] == [r.id for r in split_train_validation(records, split_seed=42)[1]]
 
 
+def test_limit_rows_draws_a_seeded_sample_across_a_tool_sorted_split():
+    # The real splits are sorted by tool; taking the first N rows saw only the first tools.
+    records = to_records(
+        [_row("train", [tool]) for tool in ("show_map", "send_email", "create_contact", "turn_on_flashlight") for _ in range(25)]
+    )
+
+    limited = limit_rows(records, 20, seed=42)
+
+    assert len(limited) == 20
+    assert {_tool_set(r) for r in limited} == {("show_map",), ("send_email",), ("create_contact",), ("turn_on_flashlight",)}
+    positions = [records.index(r) for r in limited]
+    assert positions == sorted(positions)  # dataset order kept
+    assert limit_rows(records, 20, seed=42) == limited  # same seed, same rows
+    assert limit_rows(records, 20, seed=7) != limited
+
+
+def test_limit_rows_without_a_limit_or_above_the_size_keeps_every_row():
+    records = _split_fixture()
+
+    assert limit_rows(records, None, seed=42) == records
+    assert limit_rows(records, len(records) + 5, seed=42) == records
+
+
 def _run_config(tmp_path, **extra):
     from babyactionlm.run_dir import RunConfig
 
@@ -220,8 +244,8 @@ def test_rows_for_run_reads_quoted_split_values_as_numbers(tmp_path):
         assert rows_for_run(quoted, split, records) == rows_for_run(plain, split, records)
 
 
-def test_rows_for_run_excludes_then_limits(tmp_path):
-    # The limit keeps the first rows left after the exclusions, so the order changes which rows are kept.
+def test_rows_for_run_excludes_then_limits_with_the_split_seed(tmp_path):
+    # The limit draws from the rows left after the exclusions, so the order changes which rows are kept.
     import json
 
     from babyactionlm.data import rows_for_run
@@ -234,7 +258,7 @@ def test_rows_for_run_excludes_then_limits(tmp_path):
 
     result = rows_for_run(_run_config(tmp_path, exclusions_path=str(path), eval_limit=20), "eval", records)
     left = [r for r in records if r.id not in dropped]
-    assert result == (left[:20], len(dropped))
+    assert result == (limit_rows(left, 20, seed=42), len(dropped))
 
     with_tools = rows_for_run(_run_config(tmp_path, exclusions_path=str(path), include_tool_list=True), "eval", records)
     assert with_tools.n_excluded == len(dropped) + 1 and extra not in {r.id for r in with_tools.rows}
@@ -247,5 +271,5 @@ def test_rows_for_run_limits_train_with_train_limit_and_the_other_splits_with_ev
     config = _run_config(tmp_path, train_limit=30, eval_limit=5)
     train, validation = split_train_validation(records)
 
-    assert rows_for_run(config, "train", records).rows == train[:30]
-    assert rows_for_run(config, "validation", records).rows == validation[:5]
+    assert rows_for_run(config, "train", records).rows == limit_rows(train, 30, seed=42)
+    assert rows_for_run(config, "validation", records).rows == limit_rows(validation, 5, seed=42)

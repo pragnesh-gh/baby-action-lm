@@ -1,8 +1,10 @@
 """Write the v2 run configs to outputs/configs/v2/ (git-ignored).
 
 Groups:
-  smoke/     2 small runs on the old models (3 epochs, 2048 train rows). They check the resume.
-  lr_sweep/  new B, function-style, seed 1, LR in {5e-5, 1e-4, 3e-4, 1e-3}.
+  smoke/     2 small runs on the old models (3 epochs, 2048 train rows) at the final LR.
+             They check the resume and the LR transfer.
+  lr_sweep/  new B, function-style, seed 1, LR in {5e-5, 1e-4, 3e-4, 1e-3}, and an edge check at 3e-3.
+             The edge check is necessary because 1e-3 is the best LR at the top edge of the sweep.
   grid/      the full lineup, 38 runs. Without --lr, the learning_rate of these runs is null and
              loading them raises an error. Run again with --lr.
 
@@ -28,6 +30,8 @@ ROPE_X4 = {"type": "linear", "factor": 4.0}
 FORMATS = ("json_v2", "func_v1")
 SEEDS = (1, 2, 3)
 SWEEP_LRS = (5e-5, 1e-4, 3e-4, 1e-3)
+EDGE_LRS = (3e-3,)
+FINAL_LR = 1e-3
 
 
 def run(name: str, base: str, fmt: str, seed: int, lr: float | None, **extra) -> dict:
@@ -44,9 +48,10 @@ def run(name: str, base: str, fmt: str, seed: int, lr: float | None, **extra) ->
 
 
 def smoke() -> list[dict]:
-    """Return two small runs on the old models.
+    """Return two small runs on the old models at FINAL_LR, the best LR of the sweep and the edge check.
 
     ROPE_X4 extends the context of the old models from 128 to 512 tokens.
+    The run name contains the LR, so the names do not collide with smoke runs at other LRs.
     """
     common = {
         "num_train_epochs": 3,
@@ -56,14 +61,17 @@ def smoke() -> list[dict]:
         "rope_scaling": ROPE_X4,
     }
     return [
-        run("smoke-oldA-json_v2", OLD["oldA"], "json_v2", 1, 1e-4, **common),
-        run("smoke-oldB-func_v1", OLD["oldB"], "func_v1", 1, 1e-4, **common),
+        run(f"smoke-oldA-json_v2-lr{FINAL_LR:g}", OLD["oldA"], "json_v2", 1, FINAL_LR, **common),
+        run(f"smoke-oldB-func_v1-lr{FINAL_LR:g}", OLD["oldB"], "func_v1", 1, FINAL_LR, **common),
     ]
 
 
 def lr_sweep() -> list[dict]:
-    """Return the sweep: new B, function-style, seed 1, four LRs, full 25 epochs."""
-    return [run(f"sweep-newB-func_v1-s1-lr{lr:g}", NEW["newB"], "func_v1", 1, lr) for lr in SWEEP_LRS]
+    """Return the sweep: new B, function-style, seed 1, four LRs, full 25 epochs, then the edge check.
+
+    Add 1e-2 to EDGE_LRS only if 3e-3 is the best LR.
+    """
+    return [run(f"sweep-newB-func_v1-s1-lr{lr:g}", NEW["newB"], "func_v1", 1, lr) for lr in SWEEP_LRS + EDGE_LRS]
 
 
 def each_format_and_seed(model: str, base: str, lr: float | None, **extra) -> list[dict]:

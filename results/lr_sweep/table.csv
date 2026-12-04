@@ -3,3 +3,4 @@ learning_rate,run_name,best_epoch,best_val_loss,last_epoch,last_val_loss,chosen
 0.0001,sweep-newB-func_v1-s1-lr0.0001,25,0.930103,25,0.930103,no
 0.0003,sweep-newB-func_v1-s1-lr0.0003,15,0.630243,25,0.653056,no
 0.001,sweep-newB-func_v1-s1-lr0.001,22,0.095909,25,0.096074,yes
+0.003,sweep-newB-func_v1-s1-lr0.003,16,0.110336,25,0.111906,no

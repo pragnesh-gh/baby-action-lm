@@ -7,10 +7,12 @@
     0.001
   ],
   "tie_tolerance": 0.01,
+  "diverged_learning_rates": [],
   "runs": {
     "5e-05": "sweep-newB-func_v1-s1-lr5e-05",
     "0.0001": "sweep-newB-func_v1-s1-lr0.0001",
     "0.0003": "sweep-newB-func_v1-s1-lr0.0003",
-    "0.001": "sweep-newB-func_v1-s1-lr0.001"
+    "0.001": "sweep-newB-func_v1-s1-lr0.001",
+    "0.003": "sweep-newB-func_v1-s1-lr0.003"
   }
 }

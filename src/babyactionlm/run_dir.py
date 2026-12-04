@@ -32,7 +32,7 @@ class RunConfig:
 
     ``tokenizer_dir`` defaults to ``base_model_dir``. ``rope_scaling`` is a Hugging Face dict, such
     as ``{"type": "linear", "factor": 4.0}``. ``train_limit`` and ``eval_limit`` are for smoke runs:
-    ``data.rows_for_run`` keeps the first ``train_limit`` train rows, and the first ``eval_limit``
+    ``data.rows_for_run`` keeps a seeded sample (``split_seed``) of the train rows, and of the
     validation and eval rows.
     """
 
