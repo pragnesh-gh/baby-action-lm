@@ -48,7 +48,7 @@ def example_length(record: MobileActionRecord, setting: Setting, tokenizer: Any)
     return token_length(prompt, format_target(record, target_format=setting.target_format), tokenizer)
 
 
-def _percentile(values: Sequence[int], q: float) -> int:
+def percentile(values: Sequence[int], q: float) -> int:
     """Nearest-rank percentile of integer lengths."""
     ordered = sorted(values)
     return ordered[max(1, math.ceil(q * len(ordered))) - 1]
@@ -87,7 +87,7 @@ def run_preflight(
                         "include_tool_list": include_tool_list,
                         "n_rows": len(lengths),
                         "max_length": max(lengths.values()) if lengths else 0,
-                        "p99_length": _percentile(list(lengths.values()), 0.99) if lengths else 0,
+                        "p99_length": percentile(list(lengths.values()), 0.99) if lengths else 0,
                         "excluded": excluded,
                     }
                 )
