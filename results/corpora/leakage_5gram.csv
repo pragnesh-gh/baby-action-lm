@@ -1,0 +1,13 @@
+corpus,part,bytes,held_out_commands_sharing_5gram,lines_sharing_5gram,top_shared_5grams
+tokenizer_T1,gutenberg_ab,5999949,90,34,know if you have any (34); and at the same time (32); by the end of the (8); it s too dark to (6); to set up a new (3)
+tokenizer_T1,fineweb_edu,2997156,47,18,and at the same time (32); the end of the day (9); by the end of the (8); don t forget to bring (2); feedback by the end of (2)
+tokenizer_T1,modern_gutenberg,999949,42,8,and at the same time (32); the end of the day (9); i ll see you there (1)
+tokenizer_T1,common_voice,782773,38,8,and at the same time (32); due to unforeseen circumstances the (2); before the end of the (1); can you help me find (1); i need to go to (1)
+tokenizer_T1,massive,389151,630,140,please send an email to (157); me the location of the (125); can you show me the (99); please create a new contact (35); can you send an email (29)
+tokenizer_T1,sgd,294619,231,75,me the location of the (125); let me know if you (52); me know if you have (34); if that works for you (18); please let me know if (9)
+tokenizer_T1,android_control,198065,128,27,create a new contact for (46); a new contact for my (42); i need to add a (15); i need to see the (12); and create a new contact (4)
+C_pretrain,gutenberg_b_kept,9951487,47,22,and at the same time (32); the end of the day (9); to let you know that (3); let me know when you (2); as soon as i get (1)
+C_pretrain,modern_gutenberg,3069538,46,23,and at the same time (32); the end of the day (9); by the end of the (8); and i can t see (2); i ll be out of (1)
+C_pretrain,common_voice,1539281,174,17,can you show me the (99); and at the same time (32); if you have any questions (19); the end of the day (9); by the end of the (8)
+C_pretrain,fineweb_edu,5842139,68,32,and at the same time (32); if you have any questions (19); the end of the day (9); by the end of the (8); don t forget to bring (2)
+C_pretrain,ALL,20376721,191,94,can you show me the (99); and at the same time (32); if you have any questions (19); the end of the day (9); by the end of the (8)

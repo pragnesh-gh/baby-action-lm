@@ -1,6 +1,15 @@
+import hashlib
+
 import pytest
 
-from babyactionlm.files import read_jsonl, write_csv
+from babyactionlm.files import read_jsonl, sha256_file, write_csv
+
+
+def test_sha256_file_matches_hashlib(tmp_path):
+    path = tmp_path / "blob.bin"
+    data = bytes(range(256)) * 5000  # more than one 1 MiB block
+    path.write_bytes(data)
+    assert sha256_file(path) == hashlib.sha256(data).hexdigest()
 
 
 def test_read_jsonl_skips_blank_lines(tmp_path):

@@ -1,11 +1,21 @@
-"""Small file helpers shared by the scripts: read JSONL, write a CSV."""
+"""Small file helpers shared by the scripts: hash a file, read JSONL, write a CSV."""
 
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 from typing import Any, Iterable, Literal, Mapping, Sequence
+
+
+def sha256_file(path: str | Path) -> str:
+    """Return the SHA-256 hex digest of a file. Reads it in 1 MiB blocks."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def read_jsonl(path: str | Path) -> list[dict[str, Any]]:
