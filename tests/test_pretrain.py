@@ -143,3 +143,59 @@ def test_rerun_into_a_run_dir_with_different_settings_refuses_to_resume(tmp_path
 
     with pytest.raises(ValueError, match="different settings"):
         pretrain.main(common + ["--epochs", "2", "--snapshot-epochs", "1"])
+
+
+def test_train_blocks_are_trimmed_to_whole_optimizer_steps():
+    # Ticket 11: the Trainer (4.51) sizes an epoch's last partial accumulation step from the sample count,
+    # not the batch count, so steps per epoch drift by corpus size (new B: 323 steps over 1294 batches; the
+    # 8100-step run ended at epoch 25.08). Keeping a multiple of batch x accumulation makes every epoch whole.
+    assert pretrain.whole_step_blocks(n_blocks=1003, batch_size=8, grad_accum=4) == 992  # new A: 31 steps
+    assert pretrain.whole_step_blocks(n_blocks=10345, batch_size=8, grad_accum=4) == 10336  # new B: 323 steps
+    assert pretrain.whole_step_blocks(n_blocks=1024, batch_size=8, grad_accum=4) == 1024
+    # 1023 blocks = 127 full batches and one of 7: the last step is partial, so it is dropped.
+    assert pretrain.whole_step_blocks(n_blocks=1023, batch_size=8, grad_accum=4) == 992
+    for n_blocks in range(200):
+        kept = pretrain.whole_step_blocks(n_blocks, batch_size=8, grad_accum=4)
+        assert kept % 32 == 0 and n_blocks - 32 < kept <= n_blocks, n_blocks
+
+
+def test_run_ends_exactly_on_its_last_epoch_with_whole_optimizer_steps(tmp_path):
+    import json
+
+    corpus = tmp_path / "tiny.txt"
+    corpus.write_text("\n\n".join(f"a short paragraph about cats and dogs number {i}." for i in range(300)), encoding="utf-8")
+    out = tmp_path / "run"
+
+    pretrain.main(["--corpus", str(corpus), "--tokenizer-dir", str(TOKENIZER_DIR), "--output-dir", str(out),
+                   "--val-fraction", "0.2", "--batch-size", "1", "--grad-accum", "4", "--warmup-steps", "0",
+                   "--epochs", "2", "--snapshot-epochs", "2", "--cpu"])
+
+    prov = json.loads((out / "provenance.json").read_text(encoding="utf-8"))
+    assert prov["data"]["packed_train_blocks"] == 7  # this corpus packs to 7 blocks: 3 dropped
+    assert prov["data"]["train_blocks"] == 4
+    assert prov["training"]["optimizer_steps"] == 2  # 1 step per epoch
+    assert prov["final_validation"]["epoch"] == 2
+    assert (out / "snapshots" / "epoch_02" / "config.json").exists()
+
+
+def test_rows_become_text_with_newline_paragraph_breaks_and_end_of_text_between_documents():
+    # Ticket 11 amendment (G11-4): the notebook packed rows with no separator, gluing paragraphs
+    # ("room.The door"), never showing the newline token the fine-tuning prompts use, and training
+    # document file names as text. Paragraph -> text + "\n"; document marker -> <|endoftext|>.
+    rows = ["<|doc|> pg1.clean", "", "First paragraph.", "", "Second paragraph.", "<|doc|> pg2.clean", "", "Third."]
+
+    text = "".join(pretrain.training_text(row) for row in rows)
+
+    assert text == "<|endoftext|>First paragraph.\nSecond paragraph.\n<|endoftext|>Third.\n"
+
+
+def test_packed_training_text_keeps_newlines_and_document_boundaries_as_tokens():
+    tok = _tokenizer()
+    rows = ["<|doc|> pg1.clean", "", "It was late.", "", "The door opened."]
+
+    ids = tok([pretrain.training_text(r) for r in rows], return_attention_mask=False)["input_ids"]
+    flat = sum(ids, [])
+
+    assert flat[0] == tok.convert_tokens_to_ids("<|endoftext|>")
+    assert tok.decode(flat) == "<|endoftext|>It was late.\nThe door opened.\n"
+    assert "pg1" not in tok.decode(flat)

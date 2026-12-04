@@ -14,11 +14,20 @@ It differs from the notebook only in these points:
 - It saves snapshots at epochs 5/10/15/20/25. The base model is the final epoch.
 - It writes a provenance file: corpus and tokenizer hashes, config, environment, and the
   notebook settings (``ORIGINAL_NOTEBOOK``).
+- Each paragraph ends in a newline, and the end-of-text token separates the documents (``training_text``).
+- It trims the packed training blocks to whole optimizer steps (``whole_step_blocks``).
 
 Run from the repo root (the script uses the GPU when one is available):
 
     PYTHONPATH=src python pretraining/pretrain.py \
         --corpus outputs/corpora/A_pretrain.txt --output-dir outputs/models/pretrain_v2/newA
+
+``--random-init`` saves the same architecture and tokenizer without training, initialised with
+``--seed``. Fine-tune seed k uses random-init seed k, so the spread across seeds includes the
+luck of the init:
+
+    PYTHONPATH=src python pretraining/pretrain.py --random-init --seed 1 \
+        --output-dir outputs/models/pretrain_v2/random-init-s1
 """
 
 import argparse
@@ -53,6 +62,7 @@ from babyactionlm.tokenizer_v2 import DOC_TOKEN, EOS_TOKEN, PAD_TOKEN  # noqa: E
 from babyactionlm.train_v2 import capture_environment  # noqa: E402
 
 context_length = 512
+DEFAULT_TOKENIZER_DIR = REPO / "outputs" / "tokenizer" / "bytebpe8k"
 MATMUL_PRECISION = "highest"
 
 ORIGINAL_NOTEBOOK = {
@@ -77,6 +87,19 @@ ORIGINAL_NOTEBOOK = {
 def is_paragraph(line):
     """Return True for a ``load_dataset("text")`` row that holds text: not empty and not a ``<|doc|>`` marker."""
     return bool(line.strip()) and not line.startswith(DOC_TOKEN)
+
+
+def training_text(row):
+    """Return the text that one ``load_dataset("text")`` row adds to the packed stream.
+
+    A paragraph keeps its line break. A document marker becomes the end-of-text token
+    (the GPT-2-style document boundary). A blank row adds nothing. Without this, packing glues
+    paragraphs together ("room.The"), the model never sees the newline of the fine-tuning
+    prompts, and it learns the document file names as text.
+    """
+    if row.startswith(DOC_TOKEN):
+        return EOS_TOKEN
+    return row + "\n" if row.strip() else ""
 
 
 def split_validation(lines, fraction=0.01, seed=42):
@@ -125,6 +148,19 @@ def build_config(tokenizer, max_ctx=context_length):
     )
 
 
+def whole_step_blocks(n_blocks, batch_size, grad_accum):
+    """Return how many training blocks to keep, so that an epoch is a whole number of optimizer steps.
+
+    transformers 4.51 counts ``max_steps`` as epochs x floor(batches / grad_accum), but it sizes the
+    partial last step of an epoch from the sample count. With a partial step, runs (also resumed runs)
+    do not stop at the end of their last epoch. The function keeps only the blocks of whole batches
+    and whole steps. The dropped tail is less than one step, like the remainder that ``group_texts`` drops.
+    """
+    batches = n_blocks // batch_size
+    steps = batches // grad_accum
+    return steps * grad_accum * batch_size
+
+
 def sha256_tokenizer(tokenizer_dir):
     """Hash every file of a saved tokenizer (vocab and merges, special tokens, config) together.
 
@@ -150,6 +186,31 @@ def tokenizer_record(tokenizer_dir, tokenizer):
 def pretraining_environment():
     """Return the fine-tuning environment record without its dataset fields. Pretraining reads no dataset."""
     return {k: v for k, v in capture_environment().items() if k not in ("dataset", "dataset_revision")}
+
+
+def make_random_init(out_dir, seed, tokenizer_dir=DEFAULT_TOKENIZER_DIR):
+    """Initialise the pretraining architecture with ``seed`` and save it, untrained, with its tokenizer.
+
+    The function sets the seed before it builds the model, because the model constructor draws the weights.
+    """
+    out_dir, tokenizer_dir = Path(out_dir), Path(tokenizer_dir)
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir)
+    config = build_config(tokenizer)
+    set_seed(seed)
+    model = LlamaForCausalLM(config)
+    model.save_pretrained(out_dir)
+    tokenizer.save_pretrained(out_dir)
+    provenance = {
+        "script": {"path": "pretraining/pretrain.py", "sha256": sha256_file(Path(__file__))},
+        "seed": seed,
+        "trained": False,
+        "tokenizer": tokenizer_record(tokenizer_dir, tokenizer),
+        "model_config": config.to_dict(),
+        "num_parameters": model.num_parameters(),
+        "environment": pretraining_environment(),
+    }
+    (out_dir / "provenance.json").write_text(json.dumps(provenance, indent=2), encoding="utf-8")
+    return provenance
 
 
 def check_resumable(trainer_dir, run_args):
@@ -213,25 +274,40 @@ class EpochArtifacts(TrainerCallback):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--corpus", required=True, help="pretraining text, e.g. outputs/corpora/A_pretrain.txt")
-    parser.add_argument("--output-dir", required=True, help="run directory (final/, snapshots/, logs/, provenance.json)")
-    parser.add_argument("--tokenizer-dir", default=str(REPO / "outputs" / "tokenizer" / "bytebpe8k"))
+    parser.add_argument("--corpus", help="pretraining text, e.g. outputs/corpora/A_pretrain.txt")
+    parser.add_argument("--output-dir", required=True,
+                        help="run directory (final/, snapshots/, logs/, provenance.json); with --random-init, the model")
+    parser.add_argument("--tokenizer-dir", default=str(DEFAULT_TOKENIZER_DIR))
     parser.add_argument("--epochs", type=float, default=25)
     parser.add_argument("--max-steps", type=int, default=-1, help="cap optimizer steps (smoke runs); -1 = use epochs")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--grad-accum", type=int, default=4)
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--warmup-steps", type=int, default=200)
-    parser.add_argument("--seed", type=int, default=42, help="weight-init and data-order seed (default 42, as in the notebook)")
+    parser.add_argument("--seed", type=int,
+                        help="weight-init and data-order seed (default 42, as in the notebook; required with --random-init)")
     parser.add_argument("--split-seed", type=int, default=42)
     parser.add_argument("--val-fraction", type=float, default=0.01)
     parser.add_argument("--snapshot-epochs", default="5,10,15,20,25")
     parser.add_argument("--cpu", action="store_true", help="force CPU even if CUDA is available")
-    return parser.parse_args(argv)
+    parser.add_argument("--random-init", action="store_true",
+                        help="save the untrained model for --seed into --output-dir; no corpus, no training (G11-2)")
+    args = parser.parse_args(argv)
+    if args.corpus is None and not args.random_init:
+        parser.error("--corpus is required unless --random-init is given")
+    if args.seed is None:
+        if args.random_init:
+            parser.error("--seed is required with --random-init")
+        args.seed = 42
+    return args
 
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.random_init:
+        provenance = make_random_init(args.output_dir, args.seed, args.tokenizer_dir)
+        print(f"saved {args.output_dir}")
+        return provenance
     started = time.time()
 
     corpus = Path(args.corpus)
@@ -249,7 +325,7 @@ def main(argv=None):
     Path(training_files[0]).write_text("\n".join(train_lines) + "\n", encoding="utf-8")
     Path(eval_files[0]).write_text("\n".join(val_lines) + "\n", encoding="utf-8")
 
-    # I do not set pad = eos: the collator masks pad labels.
+    # I do not set pad = eos: the collator masks pad labels, and the blocks use eos between documents.
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir)
 
     raw_datasets = load_dataset(
@@ -261,7 +337,8 @@ def main(argv=None):
     )
 
     def tokenize_function(examples):
-        return tokenizer(examples["text"], return_attention_mask=False, return_token_type_ids=False,)
+        texts = [training_text(row) for row in examples["text"]]
+        return tokenizer(texts, return_attention_mask=False, return_token_type_ids=False,)
 
     tokenized = raw_datasets.map(
         tokenize_function,
@@ -269,6 +346,9 @@ def main(argv=None):
         remove_columns=raw_datasets["train"].column_names
     )
     tokenized_datasets = tokenized.map(group_texts, batched=True)
+    packed_train_blocks = len(tokenized_datasets["train"])
+    keep = whole_step_blocks(packed_train_blocks, args.batch_size, args.grad_accum)
+    tokenized_datasets["train"] = tokenized_datasets["train"].select(range(keep))
     for split in ("train", "validation"):
         if len(tokenized_datasets[split]) == 0:
             raise ValueError(f"the {split} split has no full {context_length}-token block; use a larger corpus or fraction")
@@ -318,7 +398,7 @@ def main(argv=None):
         callbacks=[EpochArtifacts(model_path, tokenizer, snapshot_epochs)],
     )
 
-    run_args = {k: v for k, v in vars(args).items() if k != "output_dir"}
+    run_args = {k: v for k, v in vars(args).items() if k not in ("output_dir", "random_init")}
     resumed = check_resumable(model_path / "trainer", run_args)
     trainer.train(resume_from_checkpoint=True if resumed else None)
 
@@ -341,6 +421,7 @@ def main(argv=None):
         "data": {
             "train_sha256": sha256_file(training_files[0]),
             "validation_sha256": sha256_file(eval_files[0]),
+            "packed_train_blocks": packed_train_blocks,
             "train_blocks": len(tokenized_datasets["train"]),
             "validation_blocks": len(tokenized_datasets["validation"]),
             "context_length": context_length,

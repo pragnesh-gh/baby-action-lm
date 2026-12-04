@@ -5,8 +5,8 @@ Groups:
   grid/      the full lineup, 38 runs. Without --lr, the learning_rate of these runs is null and
              loading them raises an error. Run again with --lr.
 
-The new A/B/C models and the random-init models (one for each seed) are expected in outputs/pretrain/.
-Change NEW or RANDOM_INIT if they are saved elsewhere.
+pretraining/pretrain.py writes the new A/B/C models and the random-init models (one for each seed)
+to outputs/models/pretrain_v2/.
 
 Usage (repo root): python scripts/make_v2_configs.py [--lr 3e-4]
 """
@@ -21,8 +21,8 @@ import yaml
 OUT = Path("outputs/configs/v2")
 EXCLUSIONS = "outputs/data_report/exclusions.json"
 OLD = {"oldA": "../Assignments/Main/models/babyA/final/final", "oldB": "../Assignments/Main/models/babyB/final/final"}
-NEW = {x: f"outputs/pretrain/{x}/final" for x in ("newA", "newB", "newC")}
-RANDOM_INIT = "outputs/pretrain/random-init-s{seed}"
+NEW = {x: f"outputs/models/pretrain_v2/{x}/final" for x in ("newA", "newB", "newC")}
+RANDOM_INIT = "outputs/models/pretrain_v2/random-init-s{seed}"
 ROPE_X4 = {"type": "linear", "factor": 4.0}
 FORMATS = ("json_v2", "func_v1")
 SEEDS = (1, 2, 3)
