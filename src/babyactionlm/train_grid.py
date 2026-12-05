@@ -23,6 +23,7 @@ from babyactionlm.run_dir import is_complete, load_run_config
 Key = TypeVar("Key", bound=Hashable)
 Job = TypeVar("Job")
 TrainOne = Callable[[Path, Path], int]
+LOG_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
 def run_grid(
@@ -60,10 +61,13 @@ def run_grid(
 
 
 def train_in_subprocess(config_path: Path, log_path: Path) -> int:
-    """Train one config in a child Python process, appending its output to log_path."""
+    """Train one config in a child Python process, appending its output to log_path.
+
+    The start and exit marker lines use ``LOG_TIME_FORMAT``; ``eval_grid`` parses them to get the run time.
+    """
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
     with log_path.open("a", encoding="utf-8") as log:
-        log.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} start {config_path} ===\n")
+        log.write(f"\n=== {time.strftime(LOG_TIME_FORMAT)} start {config_path} ===\n")
         log.flush()
         result = subprocess.run(
             [sys.executable, "-m", "babyactionlm.train_v2", str(config_path)],
@@ -72,7 +76,7 @@ def train_in_subprocess(config_path: Path, log_path: Path) -> int:
             env=env,
             check=False,
         )
-        log.write(f"=== {time.strftime('%Y-%m-%d %H:%M:%S')} exit {result.returncode} ===\n")
+        log.write(f"=== {time.strftime(LOG_TIME_FORMAT)} exit {result.returncode} ===\n")
     return result.returncode
 
 

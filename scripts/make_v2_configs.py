@@ -5,8 +5,8 @@ Groups:
              They check the resume and the LR transfer.
   lr_sweep/  new B, function-style, seed 1, LR in {5e-5, 1e-4, 3e-4, 1e-3}, and an edge check at 3e-3.
              The edge check is necessary because 1e-3 is the best LR at the top edge of the sweep.
-  grid/      the full lineup, 38 runs. Without --lr, the learning_rate of these runs is null and
-             loading them raises an error. Run again with --lr.
+  grid/      the full lineup, 44 runs (38, then the 6-run low-data comparison). Without --lr, the
+             learning_rate of these runs is null and loading them raises an error. Run again with --lr.
 
 pretraining/pretrain.py writes the new A/B/C models and the random-init models (one for each seed)
 to outputs/models/pretrain_v2/.
@@ -32,6 +32,7 @@ SEEDS = (1, 2, 3)
 SWEEP_LRS = (5e-5, 1e-4, 3e-4, 1e-3)
 EDGE_LRS = (3e-3,)
 FINAL_LR = 1e-3
+LOW_DATA_SUBSET = {"n": 1000, "seed": 42}
 
 
 def run(name: str, base: str, fmt: str, seed: int, lr: float | None, **extra) -> dict:
@@ -84,7 +85,7 @@ def each_format_and_seed(model: str, base: str, lr: float | None, **extra) -> li
 
 
 def grid(lr: float | None) -> list[dict]:
-    """Return the full lineup in run order: main, old reference, random-init, C, tool-list ablation."""
+    """Return the full lineup in run order: main, old reference, random-init, C, tool-list ablation, low-data."""
     return (
         each_format_and_seed("newA", NEW["newA"], lr)
         + each_format_and_seed("newB", NEW["newB"], lr)
@@ -93,7 +94,21 @@ def grid(lr: float | None) -> list[dict]:
         + each_format_and_seed("random", RANDOM_INIT, lr)
         + each_format_and_seed("newC", NEW["newC"], lr)
         + [run(f"newB-tools-{fmt}-s1", NEW["newB"], fmt, 1, lr, include_tool_list=True) for fmt in FORMATS]
+        + low_data(lr)
     )
+
+
+def low_data(lr: float | None) -> list[dict]:
+    """Return the low-data comparison: new B vs random-init on 1,000 train rows, function-style, seeds 1-3.
+
+    All low-data runs use the same fixed subset.
+    """
+    bases = [("newB", NEW["newB"], seed) for seed in SEEDS]
+    bases += [("random", RANDOM_INIT.format(seed=seed), seed) for seed in SEEDS]
+    return [
+        run(f"lowdata-{model}-func_v1-s{seed}", base, "func_v1", seed, lr, train_subset=dict(LOW_DATA_SUBSET))
+        for model, base, seed in bases
+    ]
 
 
 def write(group: str, configs: list[dict]) -> None:

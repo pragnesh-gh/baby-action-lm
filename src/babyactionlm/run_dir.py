@@ -8,6 +8,8 @@ Ticket 06. One fine-tuning run lives in ``<runs_root>/<run_name>/``::
     selection.json     {"best": "epoch_07", "last": "epoch_25", "best_val_loss": ...}
     environment.json   pip freeze, versions, git hash, dataset revision, GPU
     train.log          stdout/stderr of the run (written by train_grid)
+    train_subset_ids.json   low-data runs only: the fixed train subset's row ids
+    eval.log           stdout/stderr of the best/last evals (written by eval_grid)
 
 A run is complete once ``selection.json`` exists.
 """
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -33,7 +36,8 @@ class RunConfig:
     ``tokenizer_dir`` defaults to ``base_model_dir``. ``rope_scaling`` is a Hugging Face dict, such
     as ``{"type": "linear", "factor": 4.0}``. ``train_limit`` and ``eval_limit`` are for smoke runs:
     ``data.rows_for_run`` keeps a seeded sample (``split_seed``) of the train rows, and of the
-    validation and eval rows.
+    validation and eval rows. ``train_subset`` (such as ``{"n": 1000, "seed": 42}``) sets the fixed
+    train subset of a low-data run.
     """
 
     run_name: str
@@ -58,6 +62,7 @@ class RunConfig:
     exclusions_path: str | None = None
     train_limit: int | None = None
     eval_limit: int | None = None
+    train_subset: dict[str, int] | None = None
     logging_steps: int = 10
 
     def __post_init__(self) -> None:
@@ -70,6 +75,12 @@ class RunConfig:
             raise ValueError(
                 f"{self.run_name}: target_format {self.target_format!r} is not a v2 format; expected one of {sorted(TARGET_FORMATS)}"
             )
+        if self.train_subset is not None:
+            subset = self.train_subset
+            if not (isinstance(subset, dict) and set(subset) == {"n", "seed"} and isinstance(subset["n"], int) and subset["n"] > 0 and isinstance(subset["seed"], int)):
+                raise ValueError(f"{self.run_name}: train_subset must be {{n: <positive int>, seed: <int>}}, not {subset!r}")
+            if self.train_limit is not None:
+                raise ValueError(f"{self.run_name}: train_subset and train_limit cannot both be set")
 
     @property
     def run_dir(self) -> Path:
@@ -110,8 +121,13 @@ def epoch_number(name: str) -> int:
 
 
 def best_epoch(val_loss_by_epoch: dict[int, float]) -> int:
-    """Return the best epoch: lowest validation loss, earliest on ties."""
-    return min(sorted(val_loss_by_epoch), key=lambda epoch: (val_loss_by_epoch[epoch], epoch))
+    """Return the best epoch: lowest validation loss, earliest on ties.
+
+    NaN/inf epochs are never best; a run with no finite loss (a diverged run) gets the last epoch.
+    """
+    epochs = sorted(val_loss_by_epoch)
+    finite = [epoch for epoch in epochs if math.isfinite(val_loss_by_epoch[epoch])]
+    return min(finite, key=lambda epoch: (val_loss_by_epoch[epoch], epoch)) if finite else epochs[-1]
 
 
 def write_selection(run_dir: str | Path, val_loss_by_epoch: dict[int, float]) -> dict[str, Any]:

@@ -42,6 +42,7 @@ from babyactionlm.train import DynamicPaddingCollator, encode_examples
 
 CHECKPOINTS = "checkpoints"
 TRAINER_STATE = "trainer_state"
+TRAIN_SUBSET_IDS = "train_subset_ids.json"
 
 
 def _git(*args: str) -> str:
@@ -113,6 +114,25 @@ def load_base_model(config: RunConfig):
     return AutoModelForCausalLM.from_pretrained(config.base_model_dir, config=model_config, torch_dtype=torch.float32)
 
 
+def record_train_subset(rows: list, config: RunConfig) -> None:
+    """Record the ids of a low-data run's fixed train subset; refuse a changed subset on resume.
+
+    ``rows_for_run`` draws the subset (``train_subset: {n, seed}``), so every run with the same
+    subset seed trains on the same rows whatever its train seed. The ids go to
+    ``<run_dir>/train_subset_ids.json``. Without ``train_subset`` nothing is written.
+    """
+    if config.train_subset is None:
+        return
+    record = {**config.train_subset, "ids": [row.id for row in rows]}
+    path = config.run_dir / TRAIN_SUBSET_IDS
+    if path.exists():
+        if json.loads(path.read_text(encoding="utf-8")) != record:
+            raise ValueError(f"{path}: the train subset changed since the run started; delete the run dir to restart it")
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(record, indent=1), encoding="utf-8")
+
+
 def _datasets(config: RunConfig, tokenizer: Any):
     """Return (train, validation) HF Datasets: v2 prompt + target, over-length rows excluded."""
     from datasets import Dataset
@@ -122,6 +142,7 @@ def _datasets(config: RunConfig, tokenizer: Any):
     validation = rows_for_run(config, "validation", records, excluded)
     if config.exclusions_path:
         print(f"excluded over-length rows: train {train.n_excluded}, validation {validation.n_excluded}")
+    record_train_subset(train.rows, config)
 
     def encode(records):
         """Format and tokenize records into a Dataset."""

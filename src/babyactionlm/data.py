@@ -271,8 +271,10 @@ def rows_for_run(
     1. split: train and validation come from the run's own split (``validation_source``,
        ``validation_size``, ``split_seed``); eval is the official eval rows;
     2. exclusions: drop the over-length rows of ``exclusions_path``;
-    3. limit, one seeded draw (``limit_rows``): a smoke run keeps ``train_limit`` train rows
-       or ``eval_limit`` rows of the other splits, drawn with ``split_seed``.
+    3. limit or subset, one seeded draw (``limit_rows``): a low-data run keeps
+       ``train_subset["n"]`` train rows, drawn with ``train_subset["seed"]``; a smoke
+       run keeps ``train_limit`` train rows or ``eval_limit`` rows of the other splits, drawn
+       with ``split_seed``. RunConfig refuses ``train_subset`` together with ``train_limit``.
 
     ``records`` defaults to the whole dataset (``load_mobile_actions()``) and ``excluded`` to
     ``run_exclusions(config)``. A caller that needs two splits passes both, so the two splits come
@@ -299,8 +301,13 @@ def rows_for_run(
     rows = [record for record in rows if record.id not in excluded]
     n_excluded = n_before - len(rows)
 
-    limit = config.train_limit if split == "train" else config.eval_limit
-    return RunRows(limit_rows(rows, limit, seed=config.split_seed), n_excluded)
+    if split != "train":
+        limit, seed = config.eval_limit, config.split_seed
+    elif config.train_subset is not None:
+        limit, seed = config.train_subset["n"], config.train_subset["seed"]
+    else:
+        limit, seed = config.train_limit, config.split_seed
+    return RunRows(limit_rows(rows, limit, seed=seed), n_excluded)
 
 
 def gold_calls(record: MobileActionRecord) -> list[ToolCall]:
