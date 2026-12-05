@@ -282,3 +282,17 @@ def test_by_tag_summaries_include_macro_over_tools():
 def test_size_tags_are_reserved():
     with pytest.raises(ValueError):
         score_rows([EvalRow(gold=[MAP], pred=[MAP], raw="", fmt="function", tags=("multi",))])
+
+
+def test_exact_by_row_gives_one_verdict_per_row_strict_and_lenient():
+    from babyactionlm.metrics_v2 import exact_by_row
+
+    contact = call("create_contact", first_name="Lena", phone_number="+359 888")
+    rows = [
+        EvalRow(gold=[MAP], pred=[MAP], raw="", fmt="json"),
+        EvalRow(gold=[contact], pred=[call("create_contact", first_name="lena", phone_number="+359888")], raw="", fmt="json"),
+        EvalRow(gold=[MAP], pred=[MAP, MAP], raw="", fmt="json"),
+        EvalRow(gold=[MAP], pred=[broken("x")], raw="x", fmt="json"),
+    ]
+    assert exact_by_row(rows) == [True, False, False, False]
+    assert exact_by_row(rows, lenient=True) == [True, True, False, False]

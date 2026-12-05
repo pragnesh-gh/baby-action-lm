@@ -1,0 +1,13 @@
+item,train_grid,eval
+calls:create_calendar_event,2861,365
+calls:create_contact,1717,202
+calls:open_wifi_settings,1005,112
+calls:send_email,1847,222
+calls:show_map,1629,201
+calls:turn_off_flashlight,642,92
+calls:turn_on_flashlight,738,89
+calls:all,10439,1283
+rows_with_calls:1,5213,640
+rows_with_calls:2,2598,320
+rows_with_calls:3,10,1
+rows:all,7821,961

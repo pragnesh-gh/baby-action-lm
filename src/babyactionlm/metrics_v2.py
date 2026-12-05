@@ -348,6 +348,15 @@ def tokenizer_ceiling_rows(
     ]
 
 
+def exact_by_row(rows: Sequence[EvalRow], lenient: bool = False) -> list[bool]:
+    """Return the exact-call verdict of each row, in order (the per-row form of `exact_call`).
+
+    Paired tests need one 0/1 value per eval row, not the summary rate.
+    """
+    results = [_row_result(row) for row in rows]
+    return [r.exact_lenient if lenient else r.exact for r in results]
+
+
 def score_rows(rows: Sequence[EvalRow]) -> dict[str, Any]:
     """Score eval rows.
 

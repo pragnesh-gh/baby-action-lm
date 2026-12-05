@@ -3,6 +3,7 @@
 Ticket 04. The report gives the row counts per split (train, validation, eval, and the grid train rows
 after the exclusions), calls per row, gold calls per tool, tool-set strata and rows with only relative dates.
 It also gives the token-length table and the exclusion lists from the preflight.
+The script also writes the dataset table (Section 3 of the report) to results/v2/tables/dataset.csv.
 Run the preflight first:
 
     python -m babyactionlm.preflight --tokenizer old=../Assignments/Main/models/babyB/final/final
@@ -27,9 +28,11 @@ from babyactionlm.data import (
     subset_tags,
     tool_set,
 )
+from babyactionlm.files import write_csv
 
 OUT_DIR = Path("outputs/data_report")
 PREFLIGHT = OUT_DIR / "exclusions.json"
+DATASET_TABLE = Path("results/v2/tables/dataset.csv")
 
 
 def split_stats(records: Sequence[MobileActionRecord]) -> dict[str, Any]:
@@ -108,6 +111,25 @@ def render_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def dataset_rows(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the dataset table: gold calls per tool and rows per call count, for grid train and eval."""
+    train, eval_split = report["splits"]["train_grid"], report["splits"]["eval"]
+    rows = [
+        {"item": f"calls:{tool}", "train_grid": train["tool_calls"].get(tool, 0), "eval": eval_split["tool_calls"].get(tool, 0)}
+        for tool in sorted(set(train["tool_calls"]) | set(eval_split["tool_calls"]))
+    ]
+    rows.append({"item": "calls:all", "train_grid": sum(train["tool_calls"].values()), "eval": sum(eval_split["tool_calls"].values())})
+    for k in sorted(set(train["n_calls"]) | set(eval_split["n_calls"]), key=int):
+        rows.append({"item": f"rows_with_calls:{k}", "train_grid": train["n_calls"].get(k, 0), "eval": eval_split["n_calls"].get(k, 0)})
+    rows.append({"item": "rows:all", "train_grid": train["rows"], "eval": eval_split["rows"]})
+    return rows
+
+
+def write_dataset_table(report: dict[str, Any], path: Path = DATASET_TABLE) -> None:
+    """Write `dataset_rows` as CSV."""
+    write_csv(path, dataset_rows(report), ["item", "train_grid", "eval"])
+
+
 def main() -> None:
     """Build the report and write report.json and report.md."""
     preflight = json.loads(PREFLIGHT.read_text(encoding="utf-8"))
@@ -115,7 +137,8 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     (OUT_DIR / "report.md").write_text(render_markdown(report), encoding="utf-8")
-    print(f"wrote {OUT_DIR / 'report.md'} and report.json")
+    write_dataset_table(report)
+    print(f"wrote {OUT_DIR / 'report.md'}, report.json and {DATASET_TABLE}")
 
 
 if __name__ == "__main__":
