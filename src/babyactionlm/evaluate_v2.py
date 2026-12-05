@@ -13,11 +13,11 @@ import re
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from babyactionlm.data import MobileActionRecord, gold_calls, rows_for_run, subset_tags
 from babyactionlm.formatting import format_example
-from babyactionlm.metrics_v2 import EvalRow, score_rows
+from babyactionlm.metrics_v2 import EvalRow, OutputFormat, score_rows
 from babyactionlm.preflight import MAX_LENGTH
 from babyactionlm.run_dir import SELECTION_FILE, RunConfig, is_complete, load_run_config, read_selection
 from babyactionlm.schema import ToolCall
@@ -186,15 +186,43 @@ def generate_batch(
     return [results[i] for i in range(len(prompts))]
 
 
+def _same_text(text: str, calls: list[ToolCall]) -> str:
+    """Return the text unchanged (the calls are not needed)."""
+    return text
+
+
+@dataclass(frozen=True)
+class OutputReader:
+    """How to score one kind of raw model output.
+
+    ``parse`` turns the output into calls. metrics_v2 finds the tool names (those of cut-off
+    calls too) with its ``metrics_format`` regex in ``names_text(output, calls)``, which gets the
+    calls ``parse`` gave. For the v2 target formats that text is the output itself.
+    FunctionGemma's reader is in ``functiongemma``.
+    """
+
+    parse: Callable[[str], list[ToolCall]]
+    metrics_format: OutputFormat
+    names_text: Callable[[str, list[ToolCall]], str] = _same_text
+
+
+def _reader(target_format: str | OutputReader) -> OutputReader:
+    """A v2 target format name (``json_v2``, ``func_v1``) or a ready reader."""
+    if isinstance(target_format, OutputReader):
+        return target_format
+    target = get_target_format(target_format)
+    return OutputReader(target.parse, target.metrics_format)
+
+
 def prediction_record(
     record: MobileActionRecord,
     prompt: str,
     raw_output: str,
     generation: Generation,
-    target_format: str,
+    target_format: str | OutputReader,
 ) -> dict[str, Any]:
     """Build one ``predictions.jsonl`` row: prompt, raw output, parsed calls, gold, tags, ``no_eos``."""
-    parsed = get_target_format(target_format).parse(raw_output)
+    parsed = _reader(target_format).parse(raw_output)
     return {
         "id": record.id,
         "prompt": prompt,
@@ -207,21 +235,22 @@ def prediction_record(
     }
 
 
-def eval_row(row: dict[str, Any], target_format: str) -> EvalRow:
+def eval_row(row: dict[str, Any], target_format: str | OutputReader) -> EvalRow:
     """Turn a prediction row back into an ``EvalRow``. It parses the raw output again and does not trust the stored calls."""
-    target = get_target_format(target_format)
+    reader = _reader(target_format)
     tags = ("relative_only_date",) if row["tags"].get("relative_only_date") else ()
+    pred = reader.parse(row["raw_output"])
     return EvalRow(
         gold=[ToolCall(name=c["name"], arguments=c["arguments"]) for c in row["gold"]],
-        pred=target.parse(row["raw_output"]),
-        raw=row["raw_output"],
-        fmt=target.metrics_format,
+        pred=pred,
+        raw=reader.names_text(row["raw_output"], pred),
+        fmt=reader.metrics_format,
         no_eos=bool(row["no_eos"]),
         tags=tags,
     )
 
 
-def score_predictions(rows: list[dict[str, Any]], target_format: str) -> dict[str, Any]:
+def score_predictions(rows: list[dict[str, Any]], target_format: str | OutputReader) -> dict[str, Any]:
     """Score prediction rows with the metrics_v2 metrics. ``by_tag`` gives the single/multi and relative-only subsets."""
     return score_rows([eval_row(row, target_format) for row in rows])
 
