@@ -1,4 +1,4 @@
-"""Report figures: the stage ladder, per-epoch curves, effect sizes and the LR sweep.
+"""Report figures (ticket 17, G17-9): the stage ladder, per-epoch curves, effect sizes and the LR sweep.
 
 They read the tables that `make_results` writes (`results/v2/tables/*.csv`), the per-epoch evals in
 `outputs/eval/<run>/epoch_*/eval/metrics.json`, each run's `selection.json` and the LR sweep curves,

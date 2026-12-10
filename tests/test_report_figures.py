@@ -1,4 +1,4 @@
-"""Tests for the report figures: grouping, effect orientation and the per-epoch readers."""
+"""Tests for the report figures (ticket 17): grouping, effect orientation and the per-epoch readers."""
 
 import csv
 import json

@@ -14,6 +14,20 @@ BabyActionLM uses those pretrained models as initialization and fine-tunes them 
 
 The submitted ACL-style report is available at [BabyActionLM_ProjectReport.pdf](BabyActionLM_ProjectReport.pdf). Its LaTeX source is included in `main.tex`, `sections/`, and `references/`.
 
+## Versions in the code
+
+The code and the `results/` folders name the work by version.
+
+| Code and results | What it is | Best exact call |
+| --- | --- | ---: |
+| v1 and v1.5 | The coursework models old A and old B (BabyA, BabyB): a 128-token window and a short fine-tuning protocol. v1 uses JSON targets; v1.5 adds `key=value` targets (called DSL in the code). | 0.00 to 0.02 |
+| v2, old A/B at 512 | The same two models with a 512-token window (linear RoPE scaling), the v2 prompt and targets, and the v2 protocol. | 0.15 |
+| v2, new A/B/C | A new byte-level tokenizer and three newly pretrained models, compared with untrained (random-init) models. | 0.74 |
+
+FunctionGemma 270M reaches 0.61 zero-shot. The v1 and v1.5 numbers come from `results/remeasure-128/`: the old models scored again after the eval fix. The table under "Reported evaluation results" below is the first v1 result, from before that fix.
+
+The v2 results are in `results/`: the tables and figures in `results/v2/tables/` and `results/v2/figures/`, one row per fine-tuning run in `results/grid/run_index.csv`, and the learning-rate sweep, the tokenizer, the corpora and the FunctionGemma rerun in `results/lr_sweep/`, `results/tokenizer/`, `results/corpora/` and `results/functiongemma_v2/`. The v2 code is in `src/babyactionlm/`, `scripts/` and `pretraining/pretrain.py`.
+
 ## Experiment
 
 - Pretraining data: approximately 2 MB for BabyA and 20 MB for BabyB from Project Gutenberg
