@@ -1,0 +1,23 @@
+\begin{tabular}{llrrr}
+\toprule
+Model & Format & Single call (n=640) & Multi call (n=321) & Relative date (n=68) \\
+\midrule
+old A @512 & function & 0.226 $\pm$ 0.001 & 0.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 \\
+old A @512 & JSON & 0.224 $\pm$ 0.001 & 0.012 $\pm$ 0.000 & 0.000 $\pm$ 0.000 \\
+old B @512 & function & 0.223 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 \\
+old B @512 & JSON & 0.223 $\pm$ 0.002 & 0.012 $\pm$ 0.000 & 0.000 $\pm$ 0.000 \\
+new A & function & 0.799 $\pm$ 0.003 & 0.615 $\pm$ 0.024 & 0.147 $\pm$ 0.064 \\
+new A & JSON & 0.791 $\pm$ 0.012 & 0.603 $\pm$ 0.023 & 0.108 $\pm$ 0.008 \\
+new B & function & 0.796 $\pm$ 0.015 & 0.604 $\pm$ 0.014 & 0.127 $\pm$ 0.022 \\
+new B & JSON & 0.785 $\pm$ 0.001 & 0.589 $\pm$ 0.024 & 0.088 $\pm$ 0.015 \\
+new C & function & 0.792 $\pm$ 0.008 & 0.602 $\pm$ 0.009 & 0.108 $\pm$ 0.022 \\
+new C & JSON & 0.761 $\pm$ 0.009 & 0.544 $\pm$ 0.008 & 0.088 $\pm$ 0.015 \\
+random-init & function & 0.611 $\pm$ 0.149 & 0.348 $\pm$ 0.220 & 0.044 $\pm$ 0.053 \\
+random-init & JSON & 0.424 $\pm$ 0.041 & 0.103 $\pm$ 0.025 & 0.015 $\pm$ 0.000 \\
+new B + tool list & function & 0.814 & 0.630 & 0.118 \\
+new B + tool list & JSON & 0.787 & 0.614 & 0.176 \\
+new B, 1k rows & function & 0.227 $\pm$ 0.002 & 0.004 $\pm$ 0.002 & 0.000 $\pm$ 0.000 \\
+random-init, 1k rows & function & 0.235 $\pm$ 0.001 & 0.006 $\pm$ 0.005 & 0.000 $\pm$ 0.000 \\
+FunctionGemma 270M & native & 0.702 & 0.427 & 0.000 \\
+\bottomrule
+\end{tabular}

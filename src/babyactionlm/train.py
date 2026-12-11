@@ -7,32 +7,80 @@ from pathlib import Path
 from typing import Any
 
 from babyactionlm.config import load_yaml
-from babyactionlm.data import load_mobile_actions, split_records, split_train_dev_records
+from babyactionlm.data import load_mobile_actions, split_from_config, split_records
 from babyactionlm.formatting import FormattedExample, format_example
 
 
-def build_causal_lm_features(prompt: str, target: str, tokenizer: Any, max_length: int) -> dict[str, list[int]]:
-    """Tokenize a prompt and target into padded inputs and labels for training."""
-    prompt_ids = tokenizer(prompt, add_special_tokens=False)["input_ids"]
-    eos = f" {tokenizer.eos_token}" if getattr(tokenizer, "eos_token", None) else ""
-    target_ids = tokenizer(f"{target}{eos}", add_special_tokens=False)["input_ids"]
-    if len(target_ids) >= max_length:
-        raise ValueError("target is too long for max_length")
+class ExampleTooLong(ValueError):
+    """A prompt + target + EOS does not fit the context window. The code never truncates an example."""
 
-    prompt_budget = max_length - len(target_ids)
-    prompt_ids = prompt_ids[-prompt_budget:]
-    input_ids = prompt_ids + target_ids
-    labels = [-100] * len(prompt_ids) + target_ids
-    attention_mask = [1] * len(input_ids)
 
-    pad_token_id = tokenizer.pad_token_id
-    padding = max_length - len(input_ids)
-    if padding > 0:
-        input_ids.extend([pad_token_id] * padding)
-        labels.extend([-100] * padding)
-        attention_mask.extend([0] * padding)
+def _encode(prompt: str, target: str, tokenizer: Any) -> tuple[list[int], list[int]]:
+    """Return (prompt ids, target ids + EOS id), without special tokens.
 
-    return {"input_ids": input_ids, "labels": labels, "attention_mask": attention_mask}
+    The EOS id is appended directly; the text ``" </s>"`` is never tokenized,
+    since a byte-level tokenizer would turn the space into a stray token.
+    """
+    prompt_ids = list(tokenizer(prompt, add_special_tokens=False)["input_ids"])
+    target_ids = list(tokenizer(target, add_special_tokens=False)["input_ids"]) + [tokenizer.eos_token_id]
+    return prompt_ids, target_ids
+
+
+def _require_fits(length: int, max_length: int) -> None:
+    """Raise ExampleTooLong if an example of this length does not fit max_length."""
+    if length > max_length:
+        raise ExampleTooLong(f"example is {length} tokens: {length} > {max_length}")
+
+
+def token_length(prompt: str, target: str, tokenizer: Any) -> int:
+    """Return an example's token length: prompt + target + EOS."""
+    prompt_ids, target_ids = _encode(prompt, target, tokenizer)
+    return len(prompt_ids) + len(target_ids)
+
+
+def check_fits(prompt: str, target: str, tokenizer: Any, max_length: int = 512) -> int:
+    """Return the example's token length (prompt + target + EOS); raise ExampleTooLong if it exceeds max_length."""
+    length = token_length(prompt, target, tokenizer)
+    _require_fits(length, max_length)
+    return length
+
+
+def build_causal_lm_features(prompt: str, target: str, tokenizer: Any, max_length: int = 512) -> dict[str, list[int]]:
+    """Tokenize a prompt and target into unpadded inputs and labels for training.
+
+    The loss covers the target and EOS only: prompt labels are -100. Nothing is
+    truncated; an example longer than max_length raises ExampleTooLong. Padding is done
+    per batch by DynamicPaddingCollator.
+    """
+    prompt_ids, target_ids = _encode(prompt, target, tokenizer)
+    _require_fits(len(prompt_ids) + len(target_ids), max_length)
+    return {
+        "input_ids": prompt_ids + target_ids,
+        "labels": [-100] * len(prompt_ids) + target_ids,
+        "attention_mask": [1] * (len(prompt_ids) + len(target_ids)),
+    }
+
+
+class DynamicPaddingCollator:
+    """Right-pad a batch to its longest example: pad id for inputs, -100 for labels, 0 for the mask."""
+
+    def __init__(self, pad_token_id: int):
+        """Remember the tokenizer's pad id."""
+        self.pad_token_id = pad_token_id
+
+    def __call__(self, features: list[dict[str, list[int]]]) -> dict[str, Any]:
+        """Pad every feature list to the batch's longest example and stack them as tensors."""
+        import torch
+
+        width = max(len(feature["input_ids"]) for feature in features)
+        fill = {"input_ids": self.pad_token_id, "labels": -100, "attention_mask": 0}
+        return {
+            key: torch.tensor(
+                [list(feature[key]) + [value] * (width - len(feature[key])) for feature in features],
+                dtype=torch.long,
+            )
+            for key, value in fill.items()
+        }
 
 
 def _limit(items: list[Any], limit: int | None) -> list[Any]:
@@ -45,14 +93,11 @@ def encode_examples(
     tokenizer: Any,
     max_length: int,
 ) -> list[dict[str, list[int]]]:
-    """Tokenize examples for training, skipping ones whose target is too long."""
-    encoded = []
-    for example in examples:
-        try:
-            encoded.append(build_causal_lm_features(example.prompt, example.target, tokenizer, max_length))
-        except ValueError:
-            continue
-    return encoded
+    """Tokenize examples for training. An over-length example raises; nothing is dropped silently.
+
+    Remove over-length rows first with the preflight exclusion list.
+    """
+    return [build_causal_lm_features(example.prompt, example.target, tokenizer, max_length) for example in examples]
 
 
 def precision_flags() -> dict[str, bool]:
@@ -80,6 +125,7 @@ def _training_args(output_dir: str, config: dict[str, Any]):
         "eval_strategy": config.get("eval_strategy", "epoch"),
         "save_total_limit": config.get("save_total_limit", 2),
         "report_to": [],
+        "seed": int(config.get("train_seed", 42)),
         **precision_flags(),
     }
     try:
@@ -103,14 +149,19 @@ def train_from_config(config_path: str | Path) -> None:
     model = AutoModelForCausalLM.from_pretrained(config["base_model_dir"])
 
     records = load_mobile_actions()
-    if config.get("validation_source") == "dev":
-        train_records, eval_records = split_train_dev_records(
-            records,
-            dev_size=float(config.get("dev_size", 0.1)),
-            seed=int(config.get("seed", 42)),
-        )
+    if config.get("validation_source"):
+        train_records, eval_records = split_from_config(records, config, "validation_source")
     else:
         train_records, eval_records = split_records(records)
+    if config.get("exclusions_path"):
+        # I import preflight here, not at the top: preflight imports this module.
+        from babyactionlm.preflight import load_exclusions
+
+        excluded = load_exclusions(config["exclusions_path"], include_tool_list=bool(config.get("include_tool_list")))
+        before = (len(train_records), len(eval_records))
+        train_records = [record for record in train_records if record.id not in excluded]
+        eval_records = [record for record in eval_records if record.id not in excluded]
+        print(f"excluded over-length rows: train {before[0] - len(train_records)}, validation {before[1] - len(eval_records)}")
     train_examples = [
         format_example(record, target_format=target_format)
         for record in _limit(train_records, config.get("train_limit"))
@@ -127,6 +178,7 @@ def train_from_config(config_path: str | Path) -> None:
         args=_training_args(config["output_dir"], config),
         train_dataset=train_dataset,
         eval_dataset=eval_dataset,
+        data_collator=DynamicPaddingCollator(tokenizer.pad_token_id),
     )
     trainer.train()
     trainer.save_model(config["output_dir"])

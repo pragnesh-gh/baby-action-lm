@@ -1,0 +1,589 @@
+{
+  "corpus": "outputs/corpora/tokenizer_T1.txt",
+  "corpus_bytes": 16661644,
+  "corpus_sha256": "57562e7b5435d744d97cc4af1777f432cb21056723e99ce47111c72d1c5efbae",
+  "chosen": "bytebpe8k",
+  "rows": {
+    "all": 9654,
+    "validation": 871,
+    "eval": 961
+  },
+  "n_values": 14878,
+  "saved": {
+    "path": "outputs/tokenizer/bytebpe8k",
+    "sha256": "42c5f5eb129076b822f8f4ed7d0a47731b6bccace3b1226b1960d9ecdd740620"
+  },
+  "tokenizers": {
+    "bytebpe8k": {
+      "gate": {
+        "passed": true,
+        "missing_bytes": 0,
+        "adversarial_round_trip": "14/14",
+        "argument_value_round_trip": 1.0,
+        "heldout_text_round_trip": 1.0,
+        "boundary_consistency": 1.0,
+        "special_token_problems": [],
+        "examples": {
+          "adversarial_fails": [],
+          "value_fails": [],
+          "text_fails": [],
+          "boundary_fails": []
+        }
+      },
+      "vocab_size": 8000,
+      "tokens_per_char": {
+        "command": 0.2550878236849332,
+        "prompt_v2": 0.28838643090647037,
+        "json_v2": 0.2683605142916733,
+        "func_v1": 0.302734554426426,
+        "prose": 0.27007160692544213
+      },
+      "length": {
+        "json_v2": {
+          "max": 367,
+          "p99": 204,
+          "over_512": 0
+        },
+        "func_v1": {
+          "max": 359,
+          "p99": 196,
+          "over_512": 0
+        }
+      },
+      "exact_match_ceiling": {
+        "validation/json_v2": 1.0,
+        "validation/func_v1": 1.0,
+        "eval/json_v2": 1.0,
+        "eval/func_v1": 1.0
+      },
+      "copy_consistency": {
+        "json_v2": {
+          "share": 0.3042586198268528,
+          "checked": 19983
+        },
+        "func_v1": {
+          "share": 0.30395836460991843,
+          "checked": 19983
+        }
+      },
+      "splits": {
+        "jane.doe@corp.com": [
+          "j",
+          "ane",
+          ".",
+          "do",
+          "e",
+          "@",
+          "corp",
+          ".",
+          "com"
+        ],
+        "+1 555-234-9876": [
+          "+",
+          "1",
+          "Ġ555",
+          "-",
+          "2",
+          "34",
+          "-",
+          "9876"
+        ],
+        "2025-06-05T15:00:00": [
+          "2025",
+          "-",
+          "06",
+          "-",
+          "05",
+          "T",
+          "15",
+          ":",
+          "00",
+          ":",
+          "00"
+        ]
+      },
+      "splits_with_space": {
+        "jane.doe@corp.com": [
+          "Ġj",
+          "ane",
+          ".",
+          "do",
+          "e",
+          "@",
+          "corp",
+          ".",
+          "com"
+        ],
+        "+1 555-234-9876": [
+          "Ġ+",
+          "1",
+          "Ġ555",
+          "-",
+          "2",
+          "34",
+          "-",
+          "9876"
+        ],
+        "2025-06-05T15:00:00": [
+          "Ġ2025",
+          "-",
+          "06",
+          "-",
+          "05",
+          "T",
+          "15",
+          ":",
+          "00",
+          ":",
+          "00"
+        ]
+      }
+    },
+    "bytebpe16k": {
+      "gate": {
+        "passed": true,
+        "missing_bytes": 0,
+        "adversarial_round_trip": "14/14",
+        "argument_value_round_trip": 1.0,
+        "heldout_text_round_trip": 1.0,
+        "boundary_consistency": 1.0,
+        "special_token_problems": [],
+        "examples": {
+          "adversarial_fails": [],
+          "value_fails": [],
+          "text_fails": [],
+          "boundary_fails": []
+        }
+      },
+      "vocab_size": 16000,
+      "tokens_per_char": {
+        "command": 0.24534698701760244,
+        "prompt_v2": 0.28141486428936247,
+        "json_v2": 0.25961540377555503,
+        "func_v1": 0.29123813940059406,
+        "prose": 0.24791679564167646
+      },
+      "length": {
+        "json_v2": {
+          "max": 340,
+          "p99": 195,
+          "over_512": 0
+        },
+        "func_v1": {
+          "max": 332,
+          "p99": 188,
+          "over_512": 0
+        }
+      },
+      "exact_match_ceiling": {
+        "validation/json_v2": 1.0,
+        "validation/func_v1": 1.0,
+        "eval/json_v2": 1.0,
+        "eval/func_v1": 1.0
+      },
+      "copy_consistency": {
+        "json_v2": {
+          "share": 0.3032577691037382,
+          "checked": 19983
+        },
+        "func_v1": {
+          "share": 0.30305759895911527,
+          "checked": 19983
+        }
+      },
+      "splits": {
+        "jane.doe@corp.com": [
+          "j",
+          "ane",
+          ".",
+          "do",
+          "e",
+          "@",
+          "corp",
+          ".",
+          "com"
+        ],
+        "+1 555-234-9876": [
+          "+",
+          "1",
+          "Ġ555",
+          "-",
+          "234",
+          "-",
+          "9876"
+        ],
+        "2025-06-05T15:00:00": [
+          "2025",
+          "-",
+          "06",
+          "-",
+          "05",
+          "T",
+          "15",
+          ":",
+          "00",
+          ":",
+          "00"
+        ]
+      },
+      "splits_with_space": {
+        "jane.doe@corp.com": [
+          "Ġj",
+          "ane",
+          ".",
+          "do",
+          "e",
+          "@",
+          "corp",
+          ".",
+          "com"
+        ],
+        "+1 555-234-9876": [
+          "Ġ+",
+          "1",
+          "Ġ555",
+          "-",
+          "234",
+          "-",
+          "9876"
+        ],
+        "2025-06-05T15:00:00": [
+          "Ġ2025",
+          "-",
+          "06",
+          "-",
+          "05",
+          "T",
+          "15",
+          ":",
+          "00",
+          ":",
+          "00"
+        ]
+      }
+    },
+    "bytebpe8k_digits": {
+      "gate": {
+        "passed": true,
+        "missing_bytes": 0,
+        "adversarial_round_trip": "14/14",
+        "argument_value_round_trip": 1.0,
+        "heldout_text_round_trip": 1.0,
+        "boundary_consistency": 1.0,
+        "special_token_problems": [],
+        "examples": {
+          "adversarial_fails": [],
+          "value_fails": [],
+          "text_fails": [],
+          "boundary_fails": []
+        }
+      },
+      "vocab_size": 8000,
+      "tokens_per_char": {
+        "command": 0.2846340859282872,
+        "prompt_v2": 0.3544561698111968,
+        "json_v2": 0.3005445933550179,
+        "func_v1": 0.34512780356353867,
+        "prose": 0.26944633607792157
+      },
+      "length": {
+        "json_v2": {
+          "max": 389,
+          "p99": 230,
+          "over_512": 0
+        },
+        "func_v1": {
+          "max": 381,
+          "p99": 222,
+          "over_512": 0
+        }
+      },
+      "exact_match_ceiling": {
+        "validation/json_v2": 1.0,
+        "validation/func_v1": 1.0,
+        "eval/json_v2": 1.0,
+        "eval/func_v1": 1.0
+      },
+      "copy_consistency": {
+        "json_v2": {
+          "share": 0.352099284391733,
+          "checked": 19983
+        },
+        "func_v1": {
+          "share": 0.3517990291747986,
+          "checked": 19983
+        }
+      },
+      "splits": {
+        "jane.doe@corp.com": [
+          "j",
+          "ane",
+          ".",
+          "do",
+          "e",
+          "@",
+          "corp",
+          ".",
+          "com"
+        ],
+        "+1 555-234-9876": [
+          "+",
+          "1",
+          "Ġ",
+          "5",
+          "5",
+          "5",
+          "-",
+          "2",
+          "3",
+          "4",
+          "-",
+          "9",
+          "8",
+          "7",
+          "6"
+        ],
+        "2025-06-05T15:00:00": [
+          "2",
+          "0",
+          "2",
+          "5",
+          "-",
+          "0",
+          "6",
+          "-",
+          "0",
+          "5",
+          "T",
+          "1",
+          "5",
+          ":",
+          "0",
+          "0",
+          ":",
+          "0",
+          "0"
+        ]
+      },
+      "splits_with_space": {
+        "jane.doe@corp.com": [
+          "Ġj",
+          "ane",
+          ".",
+          "do",
+          "e",
+          "@",
+          "corp",
+          ".",
+          "com"
+        ],
+        "+1 555-234-9876": [
+          "Ġ+",
+          "1",
+          "Ġ",
+          "5",
+          "5",
+          "5",
+          "-",
+          "2",
+          "3",
+          "4",
+          "-",
+          "9",
+          "8",
+          "7",
+          "6"
+        ],
+        "2025-06-05T15:00:00": [
+          "Ġ",
+          "2",
+          "0",
+          "2",
+          "5",
+          "-",
+          "0",
+          "6",
+          "-",
+          "0",
+          "5",
+          "T",
+          "1",
+          "5",
+          ":",
+          "0",
+          "0",
+          ":",
+          "0",
+          "0"
+        ]
+      }
+    },
+    "old": {
+      "gate": {
+        "passed": false,
+        "missing_bytes": 166,
+        "adversarial_round_trip": "1/14",
+        "argument_value_round_trip": 0.03918537437827663,
+        "heldout_text_round_trip": 0.07792030567685593,
+        "boundary_consistency": 1.0,
+        "special_token_problems": [
+          "<|doc|> is not a special token"
+        ],
+        "examples": {
+          "adversarial_fails": [
+            "Email Anya.Sharma+work@example.co.in now",
+            "+44 (0)20 7946-0958",
+            "C:\\Users\\x \"quoted\" \\n",
+            "https://maps.google.com/?q=Caf%C3%A9+Z%C3%BCrich&z=15",
+            "50% off"
+          ],
+          "value_fails": [
+            "\"El Corazón\" taco truck, 450 Castro Street, Mountain View",
+            "'Innovation Hub' downtown",
+            "(+91) 98765 43210",
+            "+1 (212) 867-5309",
+            "+1 (415) 555-0199"
+          ],
+          "text_fails": [
+            "Date: 2026-10-05 (Monday) 14:48\nCommand: Please schedule a meeting for me on Wednesday, October 7th, 2026, at 10:30 AM. ",
+            "Date: 2026-10-05 (Monday) 14:48\nTools: turn_on_flashlight(); turn_off_flashlight(); open_wifi_settings(); show_map(query",
+            "Date: 2024-08-16 (Friday) 09:26\nCommand: I need to add an event to my calendar. It's titled \"Dentist Appointment\" and is"
+          ],
+          "boundary_fails": []
+        }
+      },
+      "vocab_size": 8000,
+      "tokens_per_char": {
+        "command": 0.3472946158858023,
+        "prompt_v2": 0.4023286042873114,
+        "json_v2": 0.5475584297060099,
+        "func_v1": 0.4955952282003386,
+        "prose": 0.260449039394127
+      },
+      "length": {
+        "json_v2": {
+          "max": 551,
+          "p99": 328,
+          "over_512": 1
+        },
+        "func_v1": {
+          "max": 507,
+          "p99": 285,
+          "over_512": 0
+        }
+      },
+      "exact_match_ceiling": {
+        "validation/json_v2": 0.16303099885189437,
+        "validation/func_v1": 0.15269804822043628,
+        "eval/json_v2": 0.1571279916753382,
+        "eval/func_v1": 0.15088449531737774
+      },
+      "copy_consistency": {
+        "json_v2": {
+          "share": 0.4294650452884952,
+          "checked": 19983
+        },
+        "func_v1": {
+          "share": 0.4294650452884952,
+          "checked": 19983
+        }
+      },
+      "splits": {
+        "jane.doe@corp.com": [
+          "j",
+          "ane",
+          ".",
+          "do",
+          "e",
+          "c",
+          "or",
+          "p",
+          ".",
+          "com"
+        ],
+        "+1 555-234-9876": [
+          "1",
+          "Ġ5",
+          "5",
+          "5",
+          "-",
+          "2",
+          "3",
+          "4",
+          "-",
+          "9",
+          "8",
+          "7",
+          "6"
+        ],
+        "2025-06-05T15:00:00": [
+          "2",
+          "0",
+          "2",
+          "5",
+          "-",
+          "0",
+          "6",
+          "-",
+          "0",
+          "5",
+          "t",
+          "1",
+          "5",
+          ":",
+          "00",
+          ":",
+          "00"
+        ]
+      },
+      "splits_with_space": {
+        "jane.doe@corp.com": [
+          "j",
+          "ane",
+          ".",
+          "do",
+          "e",
+          "c",
+          "or",
+          "p",
+          ".",
+          "com"
+        ],
+        "+1 555-234-9876": [
+          "1",
+          "Ġ5",
+          "5",
+          "5",
+          "-",
+          "2",
+          "3",
+          "4",
+          "-",
+          "9",
+          "8",
+          "7",
+          "6"
+        ],
+        "2025-06-05T15:00:00": [
+          "2",
+          "0",
+          "2",
+          "5",
+          "-",
+          "0",
+          "6",
+          "-",
+          "0",
+          "5",
+          "t",
+          "1",
+          "5",
+          ":",
+          "00",
+          ":",
+          "00"
+        ]
+      }
+    }
+  }
+}

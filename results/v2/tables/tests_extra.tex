@@ -1,0 +1,20 @@
+\begin{tabular}{lrrl}
+\toprule
+Comparison & Diff. [95\% CI] & p & McNemar p<.05 \\
+\midrule
+old B @512 (JSON) vs new B (JSON) [lenient] & -0.484 [-0.520, -0.447] & 0.000 & 3/3 \\
+old B @512 (function) vs new B (function) [lenient] & -0.442 [-0.475, -0.410] & 0.000 & 3/3 \\
+old A @512 (JSON) vs new A (JSON) & -0.575 [-0.606, -0.544] & 0.000 & 3/3 \\
+old A @512 (function) vs new A (function) & -0.587 [-0.617, -0.556] & 0.000 & 3/3 \\
+new A (JSON) vs random-init (JSON) & +0.411 [+0.367, +0.455] & 0.000 & 3/3 \\
+new A (function) vs random-init (function) & +0.214 [+0.039, +0.371] & 0.000 & 3/3 \\
+new A (JSON) vs new A (function) & -0.009 [-0.026, +0.008] & 0.288 & 0/3 \\
+new C (JSON) vs new C (function) & -0.040 [-0.058, -0.023] & 0.000 & 3/3 \\
+random-init (JSON) vs random-init (function) & -0.206 [-0.375, -0.051] & 0.001 & 3/3 \\
+new B + tool list (JSON) vs new B (JSON) & +0.005 [-0.013, +0.023] & 0.605 & 0/1 \\
+new B + tool list (function) vs new B (function) & +0.038 [+0.018, +0.058] & 0.001 & 1/1 \\
+new B, 1k rows (function) vs random-init, 1k rows (function) & -0.006 [-0.012, -0.000] & 0.044 & 1/3 \\
+new B (function) vs FunctionGemma 270M (native) & +0.122 [+0.088, +0.157] & 0.000 & 3/3 \\
+\bottomrule
+\end{tabular}
+\par\smallskip{\footnotesize Further comparisons, same rule (a difference is clear when its CI excludes 0), except that a comparison with one seed on each side is never clear: its CI covers the eval rows only, not the run-to-run variation (an identical rerun of new B func s1 differed by 0.02). Tool-list runs are compared seed 1 vs seed 1 on the eval rows that fit in 512 tokens with the tool list. The 1k-row comparison uses the grid's protocol (same LR and 25 epochs), which was not tuned for small data.}

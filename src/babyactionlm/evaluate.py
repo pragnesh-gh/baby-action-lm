@@ -4,21 +4,67 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from babyactionlm.config import load_yaml
-from babyactionlm.data import load_mobile_actions, select_eval_records, split_train_dev_records
-from babyactionlm.formatting import format_example
-from babyactionlm.metrics import per_tool_summary, score_predictions
+from babyactionlm.data import (
+    MobileActionRecord,
+    gold_calls,
+    load_mobile_actions,
+    select_eval_records,
+    SPLIT_SEED,
+    split_from_config,
+)
+from babyactionlm.formatting import COMMAND_HEADER, format_example
+from babyactionlm.metrics_v1 import per_tool_summary, score_predictions
 from babyactionlm.reporting import write_per_tool_csv, write_summary_csv
-from babyactionlm.schema import from_dataset_function, parse_tool_call
+from babyactionlm.schema import parse_tool_call
 
 
-def prepare_generation_inputs(inputs: Mapping[str, Any]) -> dict[str, Any]:
-    """Drop token_type_ids so the inputs can be passed to generate."""
-    return {key: value for key, value in inputs.items() if key != "token_type_ids"}
+@dataclass(frozen=True)
+class PromptInputs:
+    """The prompt token ids the model sees, plus how much of the prompt survived trimming."""
+
+    input_ids: list[int]
+    prompt_tokens_total: int
+    prompt_tokens_kept: int
+    command_visible: bool
+
+
+@dataclass(frozen=True)
+class InputVisibility:
+    """Which key parts of a prompt survived into the decoded model input."""
+
+    cue_kept: bool
+    header_kept: bool
+    command_visible: bool
+
+
+def _normalize(text: str) -> str:
+    """Lowercase and drop whitespace: the v1 tokenizer lowercases and loses newlines."""
+    return "".join(text.lower().split())
+
+
+def input_visibility(tokenizer: Any, prompt: str, model_input: str) -> InputVisibility:
+    """Check which parts of the prompt survive in the decoded model input.
+
+    The prompt ends with "<COMMAND_HEADER> <command>" and then the output cue ("JSON:"/"TOOL:")
+    on its last line. The command counts as visible only if all of its text survives. It is
+    compared after a round trip through the tokenizer, because the v1 tokenizer drops
+    characters such as "+" and "@".
+    """
+    body, cue = prompt.strip().rsplit("\n", 1)
+    command = body.rsplit(COMMAND_HEADER, 1)[-1]
+    command_as_seen = tokenizer.decode(tokenizer(command, add_special_tokens=False)["input_ids"])
+    seen = _normalize(model_input)
+    return InputVisibility(
+        cue_kept=seen.endswith(_normalize(cue)),
+        header_kept=_normalize(COMMAND_HEADER) in seen,
+        command_visible=_normalize(command_as_seen) in seen,
+    )
 
 
 def tokenize_prompt_for_generation(
@@ -27,44 +73,99 @@ def tokenize_prompt_for_generation(
     *,
     model_max_length: int,
     max_new_tokens: int,
-) -> dict[str, Any]:
-    """Tokenize the prompt so it fits the model's window with room for generated tokens."""
-    prompt_length = max(1, model_max_length - max_new_tokens)
-    inputs = tokenizer(
-        prompt,
-        return_tensors="pt",
-        truncation=True,
-        max_length=prompt_length,
+) -> PromptInputs:
+    """Tokenize the prompt and keep its END so it fits the window with room for new tokens.
+
+    This matches ``train.build_causal_lm_features``: no special tokens, and the trim removes
+    tokens from the left, so the command and the output cue survive. A lost output cue means
+    that the trim is broken, so it raises ValueError. A partly cut command only means a long
+    command, so the row stays and ``command_visible`` is False.
+    """
+    prompt_budget = max(1, model_max_length - max_new_tokens)
+    prompt_ids = list(tokenizer(prompt, add_special_tokens=False)["input_ids"])
+    kept_ids = prompt_ids[-prompt_budget:]
+    model_input = tokenizer.decode(kept_ids, skip_special_tokens=True)
+    visibility = input_visibility(tokenizer, prompt, model_input)
+    if not visibility.cue_kept:
+        raise ValueError(
+            f"output cue missing from the end of the model input after trimming "
+            f"to {prompt_budget} tokens; model input was {model_input!r}"
+        )
+    return PromptInputs(
+        input_ids=kept_ids,
+        prompt_tokens_total=len(prompt_ids),
+        prompt_tokens_kept=len(kept_ids),
+        command_visible=visibility.command_visible,
     )
-    return prepare_generation_inputs(inputs)
 
 
-def generate_text(model: Any, tokenizer: Any, prompt: str, max_new_tokens: int) -> str:
-    """Generate the model's reply to a prompt using greedy decoding."""
+def prediction_row(
+    record: MobileActionRecord,
+    text: str,
+    prompt_inputs: PromptInputs,
+    *,
+    n_generated: int,
+    max_new_tokens: int,
+) -> dict[str, Any]:
+    """Build the raw-predictions JSONL row for one eval record.
+
+    ``gold`` keeps only the first gold call, so v1 scoring and ``analysis.py`` see the same
+    data. ``gold_calls`` holds every gold call, for v2 scoring.
+    ``hit_cap`` marks outputs that used every allowed new token, so they may be cut off.
+    The count includes any end-of-sequence token, so a reply that ends exactly on the last
+    allowed token is also flagged.
+    """
+    calls = gold_calls(record)
+    return {
+        "id": record.id,
+        "command": record.messages[1]["content"],
+        "gold": calls[0].__dict__,
+        "gold_calls": [{"name": call.name, "arguments": call.arguments} for call in calls],
+        "prediction": parse_tool_call(text).__dict__,
+        "raw_text": text,
+        "prompt_tokens_total": prompt_inputs.prompt_tokens_total,
+        "prompt_tokens_kept": prompt_inputs.prompt_tokens_kept,
+        "command_visible": prompt_inputs.command_visible,
+        "n_generated_tokens": n_generated,
+        "hit_cap": n_generated >= max_new_tokens,
+    }
+
+
+def generate_text(model: Any, tokenizer: Any, prompt: str, max_new_tokens: int) -> tuple[str, PromptInputs, int]:
+    """Generate the model's reply to a prompt using greedy decoding.
+
+    Returns the reply, the trimmed prompt the model actually saw, and the number of new
+    tokens generated (including any end-of-sequence token).
+    """
     import torch
 
     model_max_length = int(getattr(model.config, "max_position_embeddings", 128))
-    inputs = tokenize_prompt_for_generation(
+    prompt_inputs = tokenize_prompt_for_generation(
         tokenizer,
         prompt,
         model_max_length=model_max_length,
         max_new_tokens=max_new_tokens,
     )
-    inputs = {key: value.to(model.device) for key, value in inputs.items()}
+    input_ids = torch.tensor([prompt_inputs.input_ids], device=model.device)
     with torch.no_grad():
         outputs = model.generate(
-            **inputs,
+            input_ids=input_ids,
+            attention_mask=torch.ones_like(input_ids),
             max_new_tokens=max_new_tokens,
             do_sample=False,
             pad_token_id=tokenizer.pad_token_id,
             eos_token_id=tokenizer.eos_token_id,
         )
-    generated = outputs[0][inputs["input_ids"].shape[-1] :]
-    return tokenizer.decode(generated, skip_special_tokens=True).strip()
+    generated = outputs[0][input_ids.shape[-1] :]
+    return tokenizer.decode(generated, skip_special_tokens=True).strip(), prompt_inputs, int(generated.shape[-1])
 
 
 def evaluate_from_config(config_path: str | Path) -> None:
-    """Run the evaluation described by a config file and save the results."""
+    """Run the evaluation described by a config file and save the results.
+
+    v1 scoring sees only the first gold call of each row. ``command_cut_rate`` is the share of
+    rows where the trim cut part of the command; these rows are still scored.
+    """
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     config = load_yaml(config_path)
@@ -75,14 +176,12 @@ def evaluate_from_config(config_path: str | Path) -> None:
     model.eval()
 
     all_records = load_mobile_actions()
-    if config.get("eval_source") == "dev":
-        _, records = split_train_dev_records(
-            all_records,
-            dev_size=float(config.get("dev_size", 0.1)),
-            seed=int(config.get("seed", 42)),
-        )
+    if config.get("eval_source"):
+        _, records = split_from_config(all_records, config, "eval_source")
     else:
-        records = select_eval_records(all_records, cap=int(config.get("eval_cap", 1000)), seed=int(config.get("seed", 42)))
+        records = select_eval_records(
+            all_records, cap=int(config.get("eval_cap", 1000)), seed=int(config.get("split_seed", SPLIT_SEED))
+        )
     if config.get("eval_limit"):
         records = records[: int(config["eval_limit"])]
 
@@ -91,20 +190,12 @@ def evaluate_from_config(config_path: str | Path) -> None:
     raw_rows = []
     for record in records:
         example = format_example(record, target_format=target_format)
-        gold = from_dataset_function(record.messages[2]["tool_calls"][0]["function"])
-        text = generate_text(model, tokenizer, example.prompt, int(config.get("max_new_tokens", 64)))
-        pred = parse_tool_call(text)
-        golds.append(gold)
-        preds.append(pred)
-        raw_rows.append(
-            {
-                "id": record.id,
-                "command": record.messages[1]["content"],
-                "gold": gold.__dict__,
-                "prediction": pred.__dict__,
-                "raw_text": text,
-            }
-        )
+        max_new_tokens = int(config.get("max_new_tokens", 64))
+        text, prompt_inputs, n_generated = generate_text(model, tokenizer, example.prompt, max_new_tokens)
+        row = prediction_row(record, text, prompt_inputs, n_generated=n_generated, max_new_tokens=max_new_tokens)
+        golds.append(gold_calls(record)[0])
+        preds.append(parse_tool_call(text))
+        raw_rows.append(row)
 
     timestamp = datetime.now().isoformat(timespec="seconds")
     summary = score_predictions(
@@ -115,6 +206,9 @@ def evaluate_from_config(config_path: str | Path) -> None:
         eval_set=str(config.get("eval_set", "eval")),
         timestamp=timestamp,
         config_path=str(config_path),
+    )
+    summary["command_cut_rate"] = (
+        sum(not row["command_visible"] for row in raw_rows) / len(raw_rows) if raw_rows else 0.0
     )
     raw_path = Path(config.get("raw_predictions_path", "outputs/predictions/eval_predictions.jsonl"))
     raw_path.parent.mkdir(parents=True, exist_ok=True)

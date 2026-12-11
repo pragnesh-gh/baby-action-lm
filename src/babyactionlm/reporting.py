@@ -16,6 +16,7 @@ SUMMARY_COLUMNS = [
     "function_accuracy",
     "argument_exact_match",
     "tool_call_exact_match",
+    "command_cut_rate",
     "timestamp",
     "config_path",
 ]

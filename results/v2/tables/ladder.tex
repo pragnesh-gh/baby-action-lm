@@ -1,0 +1,26 @@
+\begin{tabular}{lllrrrrr}
+\toprule
+Rung & Model & Format & Seeds & Tool acc. & Exact call & Lenient exact & Tokenizer ceiling \\
+\midrule
+old @128 & old A (v1) & JSON (v1) & 1 & 0.293 & 0.000 & 0.000 & 0.151 \\
+old @128 & old B (v1) & JSON (v1) & 1 & 0.620 & 0.000 & 0.000 & 0.151 \\
+old @128 & old A (v1.5) & key=value (v1.5) & 1 & 0.020 & 0.000 & 0.000 & 0.150 \\
+old @128 & old B (v1.5) & key=value (v1.5) & 1 & 0.663 & 0.021 & 0.021 & 0.150 \\
+old @512 & old A @512 & function & 3 & 0.999 & 0.151 & 0.326 & 0.151 \\
+old @512 & old A @512 & JSON & 3 & 0.999 & 0.153 & 0.333 & 0.157 \\
+old @512 & old B @512 & function & 3 & 0.998 & 0.149 & 0.296 & 0.151 \\
+old @512 & old B @512 & JSON & 3 & 0.995 & 0.153 & 0.241 & 0.157 \\
+new tokenizer & new A & function & 3 & 0.999 & 0.737 & 0.743 & 1.000 \\
+new tokenizer & new A & JSON & 3 & 0.999 & 0.728 & 0.731 & 1.000 \\
+new tokenizer & new B & function & 3 & 0.999 & 0.732 & 0.738 & 1.000 \\
+new tokenizer & new B & JSON & 3 & 0.999 & 0.720 & 0.725 & 1.000 \\
+new tokenizer, mixed data & new C & function & 3 & 0.999 & 0.728 & 0.733 & 1.000 \\
+new tokenizer, mixed data & new C & JSON & 3 & 1.000 & 0.689 & 0.694 & 1.000 \\
+no pretraining & random-init & function & 3 & 0.999 & 0.523 & 0.526 & 1.000 \\
+no pretraining & random-init & JSON & 3 & 0.999 & 0.317 & 0.319 & 1.000 \\
+zero-shot, 270M & FunctionGemma 270M & native & 1 & 0.933 & 0.610 & 0.619 & -- \\
+floor & majority-create\_calendar\_event &  & -- & 0.380 & 0.000 & 0.000 & -- \\
+floor & uniform-random-tool &  & -- & 0.191 & 0.000 & -- & -- \\
+\bottomrule
+\end{tabular}
+\par\smallskip{\footnotesize Tokenizer ceiling: exact call of an oracle that emits every gold target perfectly, after the model's tokenizer encode/decode round trip. The old tokenizer lowercases text and drops @ and +, so old models cannot exceed it whatever they learn; lenient exact call ignores case and phone punctuation. Old @128 rows come from the ticket 03 re-measurement (one model each). Fine-tuned rows: best checkpoint, mean over seeds.}
